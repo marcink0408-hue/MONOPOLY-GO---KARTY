@@ -288,6 +288,14 @@
     <button class="tab-btn" data-tab="blitz">⭐ Złote Blitze</button>
   </div>
 
+<div id="ocrActionBar" style="display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin:-8px 0 18px">
+    <button type="button" class="filter-btn" id="btnScanOcr" style="border-color:var(--gold);color:var(--gold)">
+      📸 Skanuj zrzut ekranu
+    </button>
+    <input type="file" id="ocrFileInput" accept="image/*" style="display:none">
+    <span id="ocrStatusText" style="font-size:.82rem;color:var(--muted)"></span>
+  </div>
+
   <div class="tab-content active" id="tab-album">
     <div class="sets-grid" id="setsGrid"></div>
   </div>
@@ -323,6 +331,23 @@
 
 <div class="toast" id="toast">Zapisano!</div>
 
+<div class="modal-overlay" id="ocrModalOverlay">
+  <div class="modal" id="ocrModalContent">
+    <button class="modal-close" type="button" id="ocrCloseBtn">✕</button>
+    <h3>🔍 Wyniki skanowania zrzutu</h3>
+    <div class="modal-sub" id="ocrSummaryText">Sprawdź wykryte karty przed zapisem</div>
+    <div id="ocrDetectedItems" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px"></div>
+    <details style="margin-bottom:14px;font-size:.8rem;color:var(--muted)">
+      <summary style="cursor:pointer">Pokaż surowy tekst OCR</summary>
+      <pre id="ocrRawOutput" style="white-space:pre-wrap;background:#0d0d14;padding:10px;border-radius:8px;margin-top:8px;max-height:140px;overflow:auto"></pre>
+    </details>
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button type="button" class="filter-btn" id="ocrCancelBtn">Anuluj</button>
+      <button type="button" class="filter-btn active" id="ocrSaveBtn">✅ Zatwierdź i zapisz</button>
+    </div>
+  </div>
+</div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getDatabase, ref, push, remove, onValue }
@@ -350,123 +375,122 @@ const ACCOUNT_NAMES = [
 
 /* ===== ALBUM MARVELA ===== */
 const ALL_SETS = [
-  {id:1,name:"MGO! Marvel Con",reward:"Gotówka, 525 rzutów",stickers:[
-    {n:"Konwent Go!",s:1},{n:"Sofia wtargnęła",s:1},{n:"Spotkanie z Goblinem",s:1},
-    {n:"Szczeniak Gromu",s:1},{n:"Polowanie na kostiumy",s:1},{n:"Przekąska Pantery",s:1},
-    {n:"Wielkie stoisko",s:1},{n:"Superzakupoholiczka",s:1},{n:"Zwycięstwo pana Dooma",s:1}
+  {id:1,name:"Konwent MGO! MARVEL",reward:"Gotówka, 525 rzutów",stickers:[
+    {n:"Konwent GO!",s:1},{n:"Wejście Sofii",s:1},{n:"Spotkanie z Goblinem",s:1},
+    {n:"Mały bóg gromu",s:1},{n:"Misja: kostium",s:1},{n:"Przekąska Pantery",s:1},
+    {n:"Duży kadr",s:1},{n:"Superzakupy",s:1},{n:"Pan Doom wygrywa",s:1}
   ]},
   {id:2,name:"Tron Dooma",reward:"Gotówka, 550 rzutów",stickers:[
-    {n:"Pierwsza klątwa",s:1},{n:"Mroczne sztuki Dooma",s:1},{n:"Ręce spustoszenia",s:1},
+    {n:"Pierwsza runa",s:1},{n:"Tajemne sztuki Dooma",s:1},{n:"Ręce zagłady",s:1},
     {n:"Egzekutor",s:1},{n:"Dominacja Dooma",s:1},{n:"Obrońca",s:1},
-    {n:"Cel namierzony",s:1},{n:"Utrzymać linię",s:1},{n:"Przywołaj grom",s:1}
+    {n:"Cel namierzony",s:1},{n:"Utrzymać pozycję",s:1},{n:"Niech zagrzmi grom",s:1}
   ]},
-  {id:3,name:"Zbrojownia Marvela",reward:"Gotówka, 575 rzutów",stickers:[
-    {n:"Dziesięć Pierścieni",s:1},{n:"Mjolnir",s:1},{n:"Wizjer Cyklopa",s:1},
-    {n:"Tarcza Czerwonego Strażnika",s:1},{n:"Buława Gambita",s:1},{n:"Pałki Yeleny",s:1},
-    {n:"Maczuga M'Baku",s:2},{n:"Hełm Ant-Mana",s:2},{n:"Tarcza Kapitana",s:2}
+  {id:3,name:"Arsenał Marvela",reward:"Gotówka, 575 rzutów",stickers:[
+    {n:"Dziesięć pierścieni",s:1},{n:"Mjolnir",s:1},{n:"Wizjer Cyclopsa",s:1},
+    {n:"Tarcza Czerwonego Strażnika",s:1},{n:"Kij Bo Gambita",s:1},{n:"Pałki Yeleny",s:1},
+    {n:"Knobkerrie M'Baku",s:2},{n:"Hełm Ant-Mana",s:2},{n:"Tarcza Kapitana",s:2}
   ]},
-  {id:4,name:"Starcie Spidey'a",reward:"Gotówka, 600 rzutów",stickers:[
+  {id:4,name:"Pajęcze starcia",reward:"Gotówka, 600 rzutów",stickers:[
     {n:"Jaszczur",s:1},{n:"Hobgoblin",s:1},{n:"Sandman",s:1},
     {n:"Otto Octavius",s:2},{n:"Spidey",s:2},{n:"J. Jonah Jameson",s:2},
     {n:"Mary Jane",s:2},{n:"Electro",s:2},{n:"Kraven",s:2}
   ]},
-  {id:5,name:"Koła i skrzydła",reward:"Gotówka, 625 rzutów",stickers:[
+  {id:5,name:"Super maszyny",reward:"Gotówka, 625 rzutów",stickers:[
     {n:"Spider-Mobile",s:2},{n:"Motocykl Steve'a",s:2},{n:"Odrzutowiec Thunderbird",s:2},
-    {n:"Helikopter Thanosa",s:2},{n:"Quinjet",s:2},{n:"Fantasti-samochód",s:2},
-    {n:"Gobliński glider",s:2},{n:"Mobilny bunkier",s:2},{n:"Samochód Robbiego Reye'a",s:2}
+    {n:"Helikopter Thanosa",s:2},{n:"Quinjet",s:2},{n:"Fantasticar",s:2},
+    {n:"Szybowiec Goblina",s:2},{n:"Mobilny bunkier",s:2},{n:"Gabłota Robbie'ego",s:2}
   ]},
-  {id:6,name:"H.E.R.B.I.E. pomaga",reward:"Gotówka, 650 rzutów",stickers:[
-    {n:"Poranne sprawozdanie",s:2},{n:"Ekipa kuchenna",s:2},{n:"Kumple na przerwę",s:2},
-    {n:"Sztuczka Gambita",s:2},{n:"Karciany chaos",s:2},{n:"Gruntowne sprzątanie",s:2},
-    {n:"Laboratoryjne psoty",s:2},{n:"Wpadka bota",s:2},{n:"Szybka naprawa",s:2}
+  {id:6,name:"H.E.R.B.I.E. na ratunek",reward:"Gotówka, 650 rzutów",stickers:[
+    {n:"Poranny przegląd",s:2},{n:"Wspólne gotowanie",s:2},{n:"Kumple na przerwie",s:2},
+    {n:"Sztuczka Gambita",s:2},{n:"Karciany bałagan",s:2},{n:"Sprzątanie",s:2},
+    {n:"Psoty w laboratorium",s:2},{n:"Awaria robota",s:2},{n:"Szybka naprawa",s:2}
   ]},
-  {id:7,name:"Marvelowe zabytki",reward:"Gotówka, 675 rzutów",stickers:[
+  {id:7,name:"Sławne miejsca Marvela",reward:"Gotówka, 675 rzutów",stickers:[
     {n:"Asgard",s:2},{n:"Sanctum Sanctorum",s:2},{n:"K'un-Lun",s:2},
-    {n:"Knowhere",s:2},{n:"Klyntar",s:2},{n:"Strefa Negatywna",s:2},
-    {n:"Daily Bugle",s:2},{n:"Rezydencja Starka",s:3},{n:"Budynek Baxtera",s:3}
+    {n:"Knowhere",s:2},{n:"Klyntar",s:2},{n:"Strefa negatywna",s:2},
+    {n:"Daily Bugle",s:2},{n:"Rezydencja Starka",s:3},{n:"Baxter Building",s:3}
   ]},
-  {id:8,name:"Strażnicy",reward:"Gotówka, 700 rzutów, emotka „Pokonany”",stickers:[
-    {n:"Rocket Raccoon",s:2},{n:"Groot",s:2},{n:"Star-Lord",s:2},
+  {id:8,name:"Strażnicy",reward:"Gotówka, 700 rzutów",stickers:[
+    {n:"Szop Rocket",s:2},{n:"Groot",s:2},{n:"Star-Lord",s:2},
     {n:"Gamora",s:2},{n:"Drax",s:3},{n:"Mantis",s:3},
     {n:"Nebula",s:3},{n:"Adam Warlock",s:3},{n:"Kraglin",s:3}
   ]},
   {id:9,name:"Bohater do wynajęcia",reward:"Gotówka, 725 rzutów",stickers:[
-    {n:"Poranny patrol",s:2},{n:"Partnerzy-bohaterowie",s:2},{n:"Mięśnie do przeprowadzki",s:2},
-    {n:"Luke dźwiga",s:3},{n:"Harlemskie koszykówki",s:3},{n:"Wielkie popisywanie się",s:3},
-    {n:"Zły blok",s:3},{n:"Pomoc w metrze",s:3},{n:"Czuwanie na dachu",s:3}
+    {n:"Poranny patrol",s:2},{n:"Bohaterowie i partnerzy",s:2},{n:"Mięśniak od przeprowadzek",s:2},
+    {n:"Silny Luke",s:3},{n:"Uliczny kosz Harlem",s:3},{n:"Napinka",s:3},
+    {n:"Nie ta dzielnica",s:3},{n:"Pomoc w metrze",s:3},{n:"Straż z dachu",s:3}
   ]},
-  {id:10,name:"Dzień Squirrel Girl",reward:"Gotówka, 750 rzutów",stickers:[
-    {n:"Po służbie",s:2},{n:"Skok na przekąskę",s:2},{n:"Wiewiórczy transport",s:3},
-    {n:"Klub książki",s:3},{n:"Tajna rada",s:3},{n:"Wyprawa na latawiec",s:3},
-    {n:"Nieproszony gość",s:3},{n:"Mała ratunkowa akcja",s:3},{n:"Orzechowa drzemka",s:3}
+  {id:10,name:"Dzień z życia Gryzonia",reward:"Gotówka, 750 rzutów",stickers:[
+    {n:"Poza służbą",s:2},{n:"Uciekająca przekąska",s:2},{n:"Wiewiórcocykl",s:3},
+    {n:"Klub czytelnika",s:3},{n:"Tajna rada",s:3},{n:"Akcja z latawcem",s:3},
+    {n:"Nieproszony gość",s:3},{n:"Mini akcja ratunkowa",s:3},{n:"Twardy sen",s:3}
   ]},
-  {id:11,name:"Wycieczka wielkich gości",reward:"Gotówka, 775 rzutów",stickers:[
-    {n:"Spakowani",s:2},{n:"Z przodu!",s:3},{n:"Nawigator",s:3},
-    {n:"Drobny odcień",s:3},{n:"Pozycja drzewa",s:3},{n:"Przystanek na pamiątki",s:3},
-    {n:"Wpadka z mapą",s:3},{n:"Bestia obserwuje ptaki",s:4},{n:"Solo Colossusa",s:4}
+  {id:11,name:"Chłopy na schwał",reward:"Gotówka, 775 rzutów",stickers:[
+    {n:"Napakowani",s:2},{n:"Zamawiam przód!",s:3},{n:"Nawigator",s:3},
+    {n:"Trochę za małe",s:3},{n:"Wielki jak dąb",s:3},{n:"Pamiątki z wycieczki",s:3},
+    {n:"Problem z mapą",s:3},{n:"Ptasi obserwator",s:4},{n:"Śpiew Colossusa",s:4}
   ]},
-  {id:12,name:"Młodzi Avengers",reward:"Gotówka, 800 rzutów, emotka",stickers:[
-    {n:"Hulkling",s:3},{n:"America Chavez",s:3},{n:"Wiccan",s:3},
+  {id:12,name:"Młodzi Avengersi",reward:"Gotówka, 800 rzutów, Emotka",stickers:[
+    {n:"Hulczek",s:3},{n:"America Chavez",s:3},{n:"Wiccan",s:3},
     {n:"Prodigy",s:3},{n:"Speed",s:3},{n:"Kate Bishop",s:3},
-    {n:"Patriota",s:4},{n:"Stature",s:4},{n:"Młody Loki",s:5}
+    {n:"Patriot",s:4},{n:"Rośnij duża",s:4},{n:"Mały Loki",s:5}
   ]},
   {id:13,name:"Wielcy złoczyńcy",reward:"Gotówka, 825 rzutów",stickers:[
     {n:"Emma Frost",s:3},{n:"Ultron",s:3},{n:"Zielony Goblin",s:3},
-    {n:"Apokalipsa",s:3},{n:"Doktor Ośmiornica",s:3},{n:"Mroczny Feniks",s:4},
+    {n:"Apocalypse",s:3},{n:"Doc Ock",s:3},{n:"Mroczna Phoenix",s:4},
     {n:"Thanos",s:4},{n:"Czerwona Czaszka",s:4,gold:true},{n:"Hela",s:5}
   ]},
-  {id:14,name:"X-Men lat 90.",reward:"Gotówka, 850 rzutów",stickers:[
+  {id:14,name:"X-Meni lat 90.",reward:"Gotówka, 850 rzutów",stickers:[
     {n:"Jubilee",s:3},{n:"Psylocke",s:3},{n:"Colossus",s:3},
     {n:"Bishop",s:3},{n:"Rogue",s:4},{n:"Wolverine",s:4},
-    {n:"Storm",s:4},{n:"Człowiek-Lód",s:4,gold:true},{n:"Jean Grey",s:5}
+    {n:"Storm",s:4},{n:"Iceman",s:4,gold:true},{n:"Jean Grey",s:5}
   ]},
-  {id:15,name:"Wakanda NA-zawsze",reward:"Gotówka, 875 rzutów, emotka „Kokieteryjna”",stickers:[
-    {n:"Namor",s:3},{n:"Thing",s:3},{n:"H.E.R.B.I.E.",s:4},
-    {n:"Niewidzialna Kobieta",s:4},{n:"Pochodnia",s:4},{n:"Shuri",s:4},
-    {n:"M'Baku",s:4,gold:true},{n:"Pan Fantastyczny",s:5},{n:"Drużyno, do dzieła!",s:5}
+  {id:15,name:"Fantastyczna Wakanda",reward:"Gotówka, 875 rzutów, Emotka",stickers:[
+    {n:"Namor",s:3},{n:"Stwór",s:3},{n:"H.E.R.B.I.E.",s:4},
+    {n:"Niewidzialna Kobieta",s:4},{n:"Ludzka Pochodnia",s:4},{n:"Shuri",s:4},
+    {n:"M'Baku",s:4,gold:true},{n:"Pan Fantastyczny",s:5},{n:"Połączone siły",s:5}
   ]},
-  {id:16,name:"The Avengers",reward:"Gotówka, 900 rzutów",stickers:[
+  {id:16,name:"Avengers",reward:"Gotówka, 900 rzutów",stickers:[
     {n:"Ant-Man",s:3},{n:"Falcon",s:4},{n:"Shang-Chi",s:4},
     {n:"Thor",s:4},{n:"Kapitan Ameryka",s:4},{n:"Godni wojownicy",s:4,gold:true},
-    {n:"Steve Rogers",s:4,gold:true},{n:"Skrzydła i pierścienie",s:5},{n:"Sala spotkań",s:5,gold:true}
+    {n:"Steve Rogers",s:4,gold:true},{n:"Skrzydła i pierścienie",s:5},{n:"Sala odpraw",s:5,gold:true}
   ]},
-  {id:17,name:"Uwolnieni bohaterowie",reward:"Gotówka, 925 rzutów",stickers:[
-    {n:"X-23",s:4},{n:"Iron Man",s:4},{n:"Miles Morales",s:4},
+  {id:17,name:"Bohaterowie w akcji",reward:"Gotówka, 925 rzutów",stickers:[
+    {n:"X-23",s:4},{n:"Iron Man",s:4},{n:"Spider-Man (Miles)",s:4},
     {n:"Daredevil",s:4,gold:true},{n:"Iron Fist",s:4,gold:true},{n:"Misty Knight",s:5},
     {n:"Ghost-Spider",s:5},{n:"Blade",s:5,gold:true},{n:"Gwenpool",s:6}
   ]},
-  {id:18,name:"X-Men: Sądny dzień",reward:"Gotówka, 975 rzutów, emotka",stickers:[
+  {id:18,name:"X-Men Doomsday",reward:"Gotówka, 975 rzutów, Emotka",stickers:[
     {n:"Cyclops",s:4},{n:"Gambit",s:4},{n:"Cerebro",s:4,gold:true},
-    {n:"Beast",s:4,gold:true},{n:"Posiadłość X",s:5},{n:"Nightcrawler",s:5},
+    {n:"Bestia",s:4,gold:true},{n:"Posesja X",s:5},{n:"Nightcrawler",s:5},
     {n:"Profesor Xavier",s:5,gold:true},{n:"Mystique",s:5,gold:true},{n:"Magneto",s:6}
   ]},
-  {id:19,name:"Potężne ruchy",reward:"Gotówka, 1125 rzutów",stickers:[
-    {n:"Klasyczny Kapitan",s:4},{n:"Doktor Strange",s:4},{n:"Srebrny smug",s:4,gold:true},
-    {n:"Wystrzał War Machine",s:4,gold:true},{n:"Rambeau powstaje",s:5},{n:"Drobny, ale potężny",s:5},
-    {n:"Wizjoner",s:5,gold:true},{n:"Ambitne cele",s:5,gold:true},{n:"Strzelanie pajęczyną",s:6}
+  {id:19,name:"Popisowe ruchy",reward:"Gotówka, 1125 rzutów",stickers:[
+    {n:"Klasyczny Kapitan",s:4},{n:"Dr Strange",s:4},{n:"Silver Streak",s:4,gold:true},
+    {n:"Potęga War Machine",s:4,gold:true},{n:"Rambeau powstaje",s:5},{n:"Mały, ale potężny",s:5},
+    {n:"Wizjoner",s:5,gold:true},{n:"Rozciągnięte cele",s:5,gold:true},{n:"Śmiganie po sieci",s:6}
   ]},
-  {id:20,name:"Ciężkie uderzenia",reward:"Gotówka, 1325 rzutów, Tarcza Lokiego",stickers:[
+  {id:20,name:"Mocarze",reward:"Gotówka, 1325 rzutów, Tarcza",stickers:[
     {n:"Hulk",s:4},{n:"Luke Cage",s:4,gold:true},{n:"Valkyrie",s:4,gold:true},
     {n:"Juggernaut",s:5},{n:"Titania",s:5},{n:"Brawn",s:5,gold:true},
     {n:"Herkules",s:5,gold:true},{n:"Wonder Man",s:5,gold:true},{n:"She-Hulk",s:6}
   ]},
-  {id:21,name:"Nowi Avengers",reward:"Gotówka, 1625 rzutów, nagroda (1 z 8)",stickers:[
-    {n:"Sentry",s:4},{n:"Avengers w mieście",s:4,gold:true},{n:"Ghost",s:4,gold:true},
-    {n:"John Walker",s:5},{n:"Zjednoczony front",s:5},{n:"Czerwony Strażnik",s:5,gold:true},
-    {n:"Yelena",s:5,gold:true},{n:"Wieża Nowych Avengers",s:5,gold:true},{n:"Bucky",s:6}
+  {id:21,name:"Nowi Avengersi",reward:"Gotówka, 1625 rzutów",stickers:[
+    {n:"Sentry",s:4},{n:"Avengersi na posterunku",s:4,gold:true},{n:"Duch",s:4,gold:true},
+    {n:"John Walker",s:5},{n:"Ramię w ramię",s:5},{n:"Czerwony Strażnik",s:5,gold:true},
+    {n:"Yelena",s:5,gold:true},{n:"Nowa wieża Avengersów",s:5,gold:true},{n:"Bucky",s:6}
   ]},
-  {id:22,name:"Poza gwiazdami",reward:"Gotówka, 1900 rzutów, nagroda (1 z 8)",stickers:[
+  {id:22,name:"W gwiezdnej otchłani",reward:"Gotówka, 1900 rzutów",stickers:[
     {n:"Kapitan Marvel",s:4},{n:"Nova",s:4,gold:true},{n:"Phyla-Vell",s:5},
-    {n:"Silver Surfer",s:5},{n:"Ronan Oskarżyciel",s:5,gold:true},{n:"Beta Ray Bill",s:5,gold:true},
+    {n:"Srebrny Surfer",s:5},{n:"Ronan Oskarżyciel",s:5,gold:true},{n:"Beta Ray Bill",s:5,gold:true},
     {n:"Niebieski Marvel",s:5,gold:true},{n:"Galactus",s:5,gold:true},{n:"Proxima Midnight",s:6}
   ]},
-  {id:23,name:"Domena Dooma",reward:"Gotówka, 1250 rzutów",stickers:[
-    {n:"Siedziba władzy",s:3},{n:"Miasto Dooma",s:3},{n:"Rozkosz władzy",s:3},
-    {n:"Gwardia królewska",s:4},{n:"Doktor Doom",s:4},{n:"Zakon w maskach",s:4},
-    {n:"Burza czarów",s:4},{n:"Żelazna maska",s:4,gold:true},{n:"Starcie w Latverii",s:5}
+  {id:23,name:"Doom's Domain",reward:"Gotówka, 1250 rzutów",stickers:[
+    {n:"Siedziba władzy",s:3},{n:"Doomstadt",s:3},{n:"Żądza władzy",s:3},
+    {n:"Królewska straż",s:4},{n:"Doctor Doom",s:4},{n:"Zamaskowany sabat",s:4},
+    {n:"Burza zaklęć",s:4},{n:"Żelazna maska",s:4,gold:true},{n:"Starcie w Latverii",s:5}
   ]}
 ];
-
 /* ===== OKNA BLITZA ===== */
 const BLITZ_WINDOWS = [
   {id:'blitz_2026_12', name:'Złoty Blitz — grudzień 2026',
@@ -958,6 +982,419 @@ $$('.tab-btn').forEach(btn=>{
     $('#tab-'+btn.dataset.tab).classList.add('active');
     if(btn.dataset.tab==='blitz') renderBlitzDetail();
   };
+});
+
+/* ===== PRECYZYJNY AUTO-OCR SIATKI 3x3 (POSIADANE / DUPLIKATY / BRAKUJĄCE) ===== */
+import { update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+/* Czy brakujące karty (szare) mają być zapisywane jako owned:false,
+   jeśli wpis już istnieje w bazie? (nowych pustych wpisów nie tworzymy) */
+const MARK_MISSING = true;
+
+let ocrWorkerGrid = null;
+
+function loadClassicTesseractGrid(){
+  return new Promise((resolve, reject)=>{
+    if(window.Tesseract) return resolve(window.Tesseract);
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.async = true;
+    s.onload = ()=>window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Błąd ładowania Tesseract'));
+    s.onerror = ()=>reject(new Error('Nie pobrano tesseract.min.js'));
+    document.head.appendChild(s);
+  });
+}
+
+async function getGridWorker(){
+  if(!ocrWorkerGrid){
+    $('#ocrStatusText').textContent = 'Uruchamianie OCR...';
+    let createFn = null;
+    try{
+      const mod = await import("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js");
+      createFn = mod?.createWorker || mod?.default?.createWorker;
+    }catch(_){}
+    if(typeof createFn !== 'function'){
+      const T = await loadClassicTesseractGrid();
+      createFn = T?.createWorker;
+    }
+    if(typeof createFn !== 'function') throw new Error('Brak createWorker w Tesseract');
+    ocrWorkerGrid = await createFn('pol');
+    await ocrWorkerGrid.setParameters({ tessedit_pageseg_mode: '6' });
+  }
+  return ocrWorkerGrid;
+}
+
+function readFileAsDataUrl(file){
+  return new Promise((resolve, reject)=>{
+    const reader = new FileReader();
+    reader.onload = ()=>resolve(reader.result);
+    reader.onerror = ()=>reject(new Error('Nie udało się odczytać pliku'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageFromDataUrl(dataUrl){
+  return new Promise((resolve, reject)=>{
+    const el = new Image();
+    el.onload = ()=>resolve(el);
+    el.onerror = ()=>reject(new Error('Nie udało się załadować obrazka'));
+    el.src = dataUrl;
+  });
+}
+
+function normGrid(str){
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/[^a-z0-9\s'+-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function levGrid(a, b){
+  const m = a.length, n = b.length;
+  if(!m) return n;
+  if(!n) return m;
+  const dp = Array.from({length: m + 1}, (_, i) => [i]);
+  for(let j = 1; j <= n; j++) dp[0][j] = j;
+  for(let i = 1; i <= m; i++){
+    for(let j = 1; j <= n; j++){
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + c);
+    }
+  }
+  return dp[m][n];
+}
+
+function detectSetIdFromGrid(rawText){
+  const m = rawText.match(/zestaw[:\s]*(\d{1,2})\s*\/\s*\d{1,2}/i);
+  if(m){
+    const id = parseInt(m[1], 10);
+    if(getSet(id)) return id;
+  }
+  const nAll = normGrid(rawText);
+  for(const set of ALL_SETS){
+    if(nAll.includes(normGrid(set.name))) return set.id;
+  }
+  return null;
+}
+
+/* ===================== GEOMETRIA SIATKI ===================== */
+/* Współrzędne referencyjne zmierzone na screenie 1080 px szerokości.
+   Wszystko skaluje się po szerokości obrazka; w pionie siatka jest
+   zakotwiczona na napisie "Zestaw: X/22" (jeśli OCR go znajdzie). */
+const GRID_REF = {
+  W: 1080,
+  cardX: [103, 410, 717],     // lewa krawędź ramki karty w kolumnie
+  cardY: [645, 1055, 1467],   // górna krawędź ramki karty w wierszu
+  cardW: 262,
+  cardH: 363,
+  zestawY: 1890               // środek napisu "Zestaw: 11/22"
+};
+
+function getGridCells3x3(img, zestawCenterY){
+  const R = GRID_REF;
+  const s = img.width / R.W;
+  const offY = zestawCenterY
+    ? zestawCenterY - R.zestawY * s
+    : (img.height - 2400 * s) / 2;       // awaryjnie: wyśrodkowanie
+  const cells = [];
+  for(let r = 0; r < 3; r++){
+    for(let c = 0; c < 3; c++){
+      cells.push({
+        index: r * 3 + c,
+        s,
+        x: R.cardX[c] * s,
+        y: R.cardY[r] * s + offY,
+        w: R.cardW * s,
+        h: R.cardH * s
+      });
+    }
+  }
+  return cells;
+}
+
+/* prostokąt względem karty, podany w pikselach referencyjnych */
+function cellRegion(cell, x, y, w, h){
+  return { x: cell.x + x * cell.s, y: cell.y + y * cell.s, w: w * cell.s, h: h * cell.s };
+}
+
+function sampleRegion(img, box, outW, outH){
+  const c = document.createElement('canvas');
+  c.width = outW; c.height = outH;
+  const ctx = c.getContext('2d', {willReadFrequently: true});
+  ctx.drawImage(img, box.x, box.y, box.w, box.h, 0, 0, outW, outH);
+  return ctx.getImageData(0, 0, outW, outH).data;
+}
+
+/* ===================== POSIADANIE ===================== */
+/* Posiadana karta ma kolorową (nasyconą) wstęgę z nazwą – w każdym albumie w innym
+   kolorze (żółty, niebieski, czerwony, zielony...). Brakująca ma szarobeżową ramkę. */
+function isCellOwned(img, cell){
+  const box = cellRegion(cell, 8, 296, 246, 48);
+  const d = sampleRegion(img, box, 82, 16);
+  let colored = 0, n = 0;
+  for(let i = 0; i < d.length; i += 4){
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if(mx > 90 && (mx - mn) / mx > 0.25) colored++;
+    n++;
+  }
+  cell.ribbonColored = +(colored / n).toFixed(2);  // do podglądu w konsoli
+  return cell.ribbonColored > 0.4;
+}
+
+/* ===================== DUPLIKAT ===================== */
+/* Gra pokazuje zawsze tylko "+1" (nawet gdy masz +2, +5...), więc nie czytamy cyfry,
+   tylko wykrywamy biały znaczek z ciemnym tekstem w lewym dolnym rogu obrazka karty. */
+function hasDupBadge(img, cell){
+  const box = cellRegion(cell, 6, 242, 78, 46);
+  const d = sampleRegion(img, box, 78, 46);
+  let white = 0, n = 0;
+  for(let i = 0; i < d.length; i += 4){
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    if(r > 215 && g > 215 && b > 215) white++;
+    n++;
+  }
+  cell.badgeWhite = +(white / n).toFixed(2);   // do podglądu w konsoli
+  // znaczek "+1" to duża biała plama (~0.8); karty bez znaczka mają < 0.15
+  return cell.badgeWhite > 0.5;
+}
+
+/* ===================== NAZWA KARTY ===================== */
+function makeNameCanvas(img, cell, owned, threshold){
+  // posiadana: biały napis na pomarańczowej wstędze; brakująca: szary napis na beżu
+  const box = owned
+    ? cellRegion(cell, 8, 294, 246, 54)
+    : cellRegion(cell, 24, 128, 214, 110);
+  const k = 3 / cell.s;
+  const w = Math.round(box.w * k), h = Math.round(box.h * k);
+  const pad = 24;
+  const c = document.createElement('canvas');
+  c.width = w + pad * 2; c.height = h + pad * 2;
+  const ctx = c.getContext('2d', {willReadFrequently: true});
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(img, box.x, box.y, box.w, box.h, pad, pad, w, h);
+
+  const id = ctx.getImageData(pad, pad, w, h);
+  const p = id.data;
+  for(let i = 0; i < p.length; i += 4){
+    // posiadana: najmniejszy z kanałów RGB (biały=255, kolorowe tło jest niskie w każdym kolorze); brakująca: jasność
+    const v = owned ? Math.min(p[i], p[i + 1], p[i + 2]) : (0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]);
+    const out = owned ? (v > threshold ? 0 : 255) : (v < threshold ? 0 : 255);
+    p[i] = p[i + 1] = p[i + 2] = out;
+    p[i + 3] = 255;
+  }
+  ctx.putImageData(id, pad, pad);
+  return c;
+}
+
+function simGrid(text, target){
+  const t = normGrid(text);
+  if(!t || !target) return 0;
+  if(t.includes(target)) return 1;
+  const parts = [t, ...String(text).split('\n').map(normGrid).filter(x => x.length > 2)];
+  let best = 0;
+  for(const p of parts){
+    const d = levGrid(p, target);
+    best = Math.max(best, 1 - d / Math.max(p.length, target.length));
+  }
+  return best;
+}
+
+async function readCellNameTexts(worker, img, cell, owned){
+  const thresholds = owned ? [150, 195] : [165, 195];
+  const texts = [];
+  for(const th of thresholds){
+    const url = makeNameCanvas(img, cell, owned, th).toDataURL('image/png');
+    const res = await worker.recognize(url);
+    texts.push(res?.data?.text || '');
+  }
+  return texts;
+}
+
+/* Dopasowanie globalne: każda z 9 komórek dostaje inną kartę z zestawu */
+function assignCardsToCells(setObj, cellTexts){
+  const stickers = setObj.stickers;
+  const pairs = [];
+  cellTexts.forEach((texts, ci)=>{
+    stickers.forEach((st, si)=>{
+      const target = normGrid(st.n);
+      let score = 0;
+      for(const t of texts) score = Math.max(score, simGrid(t, target));
+      score += target.length * 0.0001; // przy remisie wygrywa dłuższa nazwa
+      pairs.push({ci, si, score});
+    });
+  });
+  pairs.sort((a, b)=>b.score - a.score);
+
+  const cellToSticker = new Array(cellTexts.length).fill(null);
+  const usedSt = new Set();
+  for(const p of pairs){
+    if(p.score < 0.5) break;
+    if(cellToSticker[p.ci] !== null || usedSt.has(p.si)) continue;
+    cellToSticker[p.ci] = p.si;
+    usedSt.add(p.si);
+  }
+
+  // eliminacja: jedna nierozpoznana komórka + jedna nieużyta karta = para
+  const freeCells = cellToSticker.map((v, i)=>v === null ? i : -1).filter(i => i >= 0);
+  const freeSt = stickers.map((_, i)=>i).filter(i => !usedSt.has(i));
+  if(freeCells.length === 1 && freeSt.length === 1){
+    cellToSticker[freeCells[0]] = freeSt[0];
+  }
+  return cellToSticker.map(si => si === null ? null : stickers[si].n);
+}
+
+/* ===================== GŁÓWNA FUNKCJA ===================== */
+let scanPrefix = '';
+
+async function autoScanAndSave(file){
+  if(!file) return {ok:false, reason:'brak pliku'};
+  if(!online){toast('Brak połączenia z chmurą', true);return {ok:false, reason:'offline'};}
+
+  try{
+    const worker = await getGridWorker();
+    $('#ocrStatusText').textContent = scanPrefix + 'Analiza siatki kart...';
+
+    const srcDataUrl = await readFileAsDataUrl(file);
+    const img = await loadImageFromDataUrl(srcDataUrl);
+
+    const fullRes = await worker.recognize(srcDataUrl);
+    const fullText = fullRes?.data?.text || '';
+    const setId = detectSetIdFromGrid(fullText);
+    const setObj = setId ? getSet(setId) : null;
+
+    if(!setObj){
+      $('#ocrStatusText').textContent = '';
+      toast(scanPrefix + 'Nie wykryto numeru zestawu na screenie', true);
+      return {ok:false, reason:'brak numeru zestawu'};
+    }
+
+    // kotwica pionowa: napis "Zestaw: X/22"
+    const zw = (fullRes?.data?.words || []).find(w => /zestaw/i.test(w.text || ''));
+    let zy = zw ? (zw.bbox.y0 + zw.bbox.y1) / 2 : null;
+    if(zy && (zy < img.height * 0.5 || zy > img.height * 0.95)) zy = null;
+
+    const cells = getGridCells3x3(img, zy);
+
+    // 1) stan każdej komórki: posiadana? duplikat?
+    const states = cells.map(cell => {
+      const owned = isCellOwned(img, cell);
+      const dup = owned && hasDupBadge(img, cell);
+      return {owned, dup};
+    });
+
+    // 2) nazwy z OCR (dla wszystkich 9, żeby działała eliminacja)
+    const cellTexts = [];
+    for(let i = 0; i < cells.length; i++){
+      $('#ocrStatusText').textContent = `${scanPrefix}Odczyt nazw kart ${i + 1}/9...`;
+      cellTexts.push(await readCellNameTexts(worker, img, cells[i], states[i].owned));
+    }
+    const names = assignCardsToCells(setObj, cellTexts);
+
+    // 3) wyniki
+    const results = [];
+    names.forEach((name, i)=>{
+      if(name) results.push({albumId: setObj.id, card: name, owned: states[i].owned, dup: states[i].dup ? 1 : 0});
+    });
+    const unmatchedOwned = names.filter((n, i)=>!n && states[i].owned).length;
+    console.table(cells.map((c, i)=>({cell: i + 1, owned: states[i].owned, dup: states[i].dup, ribbonColored: c.ribbonColored, badgeWhite: c.badgeWhite, card: names[i]})));
+
+    if(!results.length){
+      $('#ocrStatusText').textContent = '';
+      toast(scanPrefix + 'Wykryto zestaw #' + setObj.id + ', ale nie dopasowano nazw kart', true);
+      return {ok:false, reason:'zestaw #' + setObj.id + ': brak dopasowanych nazw'};
+    }
+
+    // 4) zapis
+    let nOwned = 0, nDup = 0, nMissing = 0;
+    for(const item of results){
+      const cur = getStatus(currentAccount, item.albumId, item.card) || {};
+
+      if(item.owned){
+        // w albumie jest tylko "+1" bez względu na liczbę kopii –
+        // nie nadpisujemy wyższej wartości ręcznie ustawionej, jeśli znaczek jest
+        const dup = item.dup ? Math.max(cur.dup || 0, 1) : 0;
+        if(cur.entryId){
+          await update(ref(db, `${DB_PATH}/${cur.entryId}`), {owned: true, dup});
+        }else{
+          await push(ref(db, DB_PATH), {
+            account: currentAccount,
+            albumId: item.albumId,
+            card: item.card,
+            owned: true,
+            dup,
+            date: new Date().toISOString()
+          });
+        }
+        nOwned++;
+        if(dup > 0) nDup++;
+      }else{
+        if(MARK_MISSING && cur.entryId){
+          await update(ref(db, `${DB_PATH}/${cur.entryId}`), {owned: false, dup: 0});
+        }
+        nMissing++;
+      }
+    }
+
+    $('#ocrStatusText').textContent = '';
+    let msg = `Zestaw #${setObj.id}: posiadane ${nOwned} (do wymiany: ${nDup}), brakuje ${nMissing}`;
+    if(unmatchedOwned) msg += `, nierozpoznane nazwy: ${unmatchedOwned}`;
+    toast(scanPrefix + msg, unmatchedOwned > 0);
+    return {ok:true, setId:setObj.id, nOwned, nDup, nMissing, unmatchedOwned};
+  }catch(err){
+    console.error(err);
+    $('#ocrStatusText').textContent = '';
+    toast('Błąd auto-OCR: ' + err.message, true);
+    return {ok:false, reason:err.message};
+  }
+}
+
+/* Wiele screenów naraz – przetwarzane po kolei */
+async function autoScanFiles(files){
+  const list = [...files].filter(Boolean);
+  if(!list.length) return;
+  const report = [];
+  for(let i = 0; i < list.length; i++){
+    scanPrefix = list.length > 1 ? `[${i + 1}/${list.length}] ` : '';
+    const r = await autoScanAndSave(list[i]);
+    report.push({plik: list[i].name || ('obraz ' + (i + 1)), ...r});
+  }
+  scanPrefix = '';
+  if(list.length > 1){
+    console.table(report);
+    const ok = report.filter(r => r.ok);
+    const bad = report.length - ok.length;
+    const sum = k => ok.reduce((a, r)=>a + (r[k] || 0), 0);
+    toast(`Przetworzono ${ok.length}/${report.length} screenów: posiadane ${sum('nOwned')}, do wymiany ${sum('nDup')}`
+          + (bad ? `, błędy: ${bad} (szczegóły w konsoli)` : ''), bad > 0);
+  }
+}
+
+if($('#ocrFileInput')) $('#ocrFileInput').multiple = true;   // wybór wielu plików naraz
+$('#btnScanOcr')?.addEventListener('click', ()=>$('#ocrFileInput')?.click());
+$('#ocrFileInput')?.addEventListener('change', (e)=>{
+  const files = [...(e.target.files || [])];
+  e.target.value = '';
+  autoScanFiles(files);
+});
+
+window.addEventListener('paste', (e)=>{
+  const items = e.clipboardData?.items;
+  if(!items) return;
+  const blobs = [];
+  for(const it of items){
+    if(it.type && it.type.startsWith('image/')){
+      const blob = it.getAsFile();
+      if(blob) blobs.push(blob);
+    }
+  }
+  if(blobs.length) autoScanFiles(blobs);
 });
 
 
