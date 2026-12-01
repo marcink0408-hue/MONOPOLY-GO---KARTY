@@ -1250,6 +1250,81 @@ function assignCardsToCells(setObj, cellTexts){
   return cellToSticker.map(si => si === null ? null : stickers[si].n);
 }
 
+/* ===================== WYKRYWANIE NUMERU ZESTAWU (zabezpieczenia) ===================== */
+/* Suma dopasowań 9 komórek do kart danego zestawu (im wyżej, tym bardziej to ten zestaw) */
+function scoreSetMatch(setObj, cellTexts){
+  const stickers = setObj.stickers || [];
+  const pairs = [];
+  cellTexts.forEach((texts, ci)=>{
+    stickers.forEach((st, si)=>{
+      const target = normGrid(st.n);
+      let score = 0;
+      for(const t of texts) score = Math.max(score, simGrid(t, target));
+      pairs.push({ci, si, score});
+    });
+  });
+  pairs.sort((a, b)=>b.score - a.score);
+  const usedC = new Set(), usedS = new Set();
+  let total = 0;
+  for(const p of pairs){
+    if(p.score < 0.5) break;
+    if(usedC.has(p.ci) || usedS.has(p.si)) continue;
+    usedC.add(p.ci); usedS.add(p.si);
+    total += p.score;
+  }
+  return total;
+}
+
+/* OCR samego podpisu "Zestaw: X/22" (osobny, powiększony i zbinaryzowany wycinek) */
+async function detectSetIdFromCaption(worker, img, zy){
+  const R = GRID_REF, s = img.width / R.W;
+  const cy = zy || (R.zestawY * s + (img.height - 2400 * s) / 2);
+  const x = img.width * 0.28, w = img.width * 0.44;
+  const y = cy - 40 * s, h = 80 * s;
+  for(const th of [120, 150]){
+    const k = 3, pad = 24;
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
+    const big = document.createElement('canvas');
+    big.width = c.width + pad * 2; big.height = c.height + pad * 2;
+    const ctx = big.getContext('2d', {willReadFrequently: true});
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, big.width, big.height);
+    ctx.drawImage(img, x, y, w, h, pad, pad, c.width, c.height);
+    const id = ctx.getImageData(pad, pad, c.width, c.height);
+    const p = id.data;
+    for(let i = 0; i < p.length; i += 4){
+      const g = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+      p[i] = p[i + 1] = p[i + 2] = g < th ? 0 : 255; p[i + 3] = 255;
+    }
+    ctx.putImageData(id, pad, pad);
+    const res = await worker.recognize(big.toDataURL('image/png'));
+    const m = (res?.data?.text || '').match(/(\d{1,2})\s*[\/|Il]\s*\d{1,2}/);
+    if(m){
+      const sid = parseInt(m[1], 10);
+      if(getSet(sid)) return sid;
+    }
+  }
+  return null;
+}
+
+/* Wybór zestawu: numer z napisu, ale zweryfikowany zawartością (nazwami kart) */
+async function resolveSetId(worker, img, zy, textSetId, cellTexts){
+  const scores = ALL_SETS
+    .map(st => ({id: st.id, score: scoreSetMatch(st, cellTexts)}))
+    .sort((a, b)=>b.score - a.score);
+  const best = scores[0], second = scores[1];
+  const textScore = textSetId ? (scores.find(x => x.id === textSetId)?.score || 0) : 0;
+
+  if(textSetId && textScore >= 3.5) return {id: textSetId, how: 'napis + zawartość'};
+  if(best && best.score >= 4 && best.score - (second?.score || 0) >= 1){
+    return {id: best.id, how: 'po zawartości kart'};
+  }
+  if(textSetId) return {id: textSetId, how: 'napis (słabe dopasowanie kart)'};
+  const capId = await detectSetIdFromCaption(worker, img, zy);
+  if(capId) return {id: capId, how: 'osobny odczyt podpisu'};
+  return {id: null, how: 'nie wykryto'};
+}
+
 /* ===================== GŁÓWNA FUNKCJA ===================== */
 let scanPrefix = '';
 
@@ -1266,14 +1341,7 @@ async function autoScanAndSave(file){
 
     const fullRes = await worker.recognize(srcDataUrl);
     const fullText = fullRes?.data?.text || '';
-    const setId = detectSetIdFromGrid(fullText);
-    const setObj = setId ? getSet(setId) : null;
-
-    if(!setObj){
-      $('#ocrStatusText').textContent = '';
-      toast(scanPrefix + 'Nie wykryto numeru zestawu na screenie', true);
-      return {ok:false, reason:'brak numeru zestawu'};
-    }
+    const textSetId = detectSetIdFromGrid(fullText);
 
     // kotwica pionowa: napis "Zestaw: X/22"
     const zw = (fullRes?.data?.words || []).find(w => /zestaw/i.test(w.text || ''));
@@ -1294,6 +1362,17 @@ async function autoScanAndSave(file){
     for(let i = 0; i < cells.length; i++){
       $('#ocrStatusText').textContent = `${scanPrefix}Odczyt nazw kart ${i + 1}/9...`;
       cellTexts.push(await readCellNameTexts(worker, img, cells[i], states[i].owned));
+    }
+
+    // 2b) który to zestaw (napis → weryfikacja po nazwach kart → osobny odczyt podpisu)
+    const found = await resolveSetId(worker, img, zy, textSetId, cellTexts);
+    const setObj = found.id ? getSet(found.id) : null;
+    console.log(scanPrefix + 'Zestaw:', found.id, '(' + found.how + '), napis OCR:', textSetId);
+
+    if(!setObj){
+      $('#ocrStatusText').textContent = '';
+      toast(scanPrefix + 'Nie wykryto numeru zestawu na screenie', true);
+      return {ok:false, reason:'brak numeru zestawu'};
     }
     const names = assignCardsToCells(setObj, cellTexts);
 
@@ -1346,7 +1425,7 @@ async function autoScanAndSave(file){
     let msg = `Zestaw #${setObj.id}: posiadane ${nOwned} (do wymiany: ${nDup}), brakuje ${nMissing}`;
     if(unmatchedOwned) msg += `, nierozpoznane nazwy: ${unmatchedOwned}`;
     toast(scanPrefix + msg, unmatchedOwned > 0);
-    return {ok:true, setId:setObj.id, nOwned, nDup, nMissing, unmatchedOwned};
+    return {ok:true, setId:setObj.id, metoda:found.how, nOwned, nDup, nMissing, unmatchedOwned};
   }catch(err){
     console.error(err);
     $('#ocrStatusText').textContent = '';
@@ -1396,7 +1475,6 @@ window.addEventListener('paste', (e)=>{
   }
   if(blobs.length) autoScanFiles(blobs);
 });
-
 
 </script>
 </body>
