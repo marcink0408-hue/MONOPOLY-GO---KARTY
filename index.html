@@ -76,6 +76,58 @@
     });
   }
 
+  // ── Klient sesji SSO MARCIN PLATFORM (centralne logowanie) ──
+  // Adres backendu sesji musi zostać ustawiony ręcznie (docs/MANUAL_CONFIGURATION.md).
+  window.MONOPOLY_SSO = {
+    backendUrl: '', // np. https://sso.marcin-platform.example
+    async request(path, opts = {}) {
+      if (!this.backendUrl) throw new Error('Backend SSO nie jest skonfigurowany.');
+      const res = await fetch(this.backendUrl + path, {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        ...opts,
+      });
+      return res;
+    },
+    async verify() {
+      try {
+        const res = await this.request('/api/session/verify', { method: 'GET' });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch (e) {
+        return null;
+      }
+    },
+    async login(idToken) {
+      const res = await this.request('/api/session/login', {
+        method: 'POST',
+        body: JSON.stringify({ idToken }),
+      });
+      if (!res.ok) throw new Error('Nie można ustanowić sesji SSO.');
+      return await res.json();
+    },
+    async logout() {
+      try { await this.request('/api/session/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+      try { await this.request('/api/session/global-logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+    },
+  };
+
+  // Przy wejściu: jeśli istnieje aktywna sesja SSO (ustawiona w portalu), pomiń
+  // ekran logowania Firebase i pokaż aplikację od razu.
+  (async function bootstrapSession() {
+    const session = await window.MONOPOLY_SSO.verify().catch(() => null);
+    if (session && session.user) {
+      window.MONOPOLY_AUTH.isAuthenticated = true;
+      window.MONOPOLY_AUTH.user = {
+        uid: session.user.uid,
+        email: session.user.email,
+        displayName: session.user.displayName,
+      };
+      window.MONOPOLY_AUTH.notifyListeners();
+      updateAuthUI();
+    }
+  })();
+
   function updateAuthUI() {
     const loginScreen = document.getElementById('loginScreen');
     const appContent = document.getElementById('appContent');
@@ -486,13 +538,11 @@ import { getDatabase, ref, push, remove, onValue }
 
 /* ===== FIREBASE ===== */
 const firebaseConfig = {
-  apiKey: "AIzaSyBEtK6o8FZp77jirfXeHM-pnVtsMATr3-g",
-  authDomain: "monopoly-go-c374f.firebaseapp.com",
-  databaseURL: "https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "monopoly-go-c374f",
-  storageBucket: "monopoly-go-c374f.firebasestorage.app",
-  messagingSenderId: "742516847762",
-  appId: "1:742516847762:web:63310d925413276fe1624b"
+  apiKey: '',
+  authDomain: '',
+  databaseURL: '',
+  projectId: '',
+  appId: '',
 };
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
@@ -1616,6 +1666,10 @@ if (monopolyLoginBtn) {
   monopolyLoginBtn.addEventListener('click', async () => {
     try {
       await window.MONOPOLY_AUTH.signIn();
+      // Po pomyślnym zalogowaniu Firebase ustanów centralną sesję SSO (ciasteczko).
+      if (window.MONOPOLY_AUTH.idToken) {
+        try { await window.MONOPOLY_SSO.login(window.MONOPOLY_AUTH.idToken); } catch (e) { console.warn('[Monopoly] Błąd sesji SSO:', e.message); }
+      }
     } catch (err) {
       console.error('[Monopoly] Błąd logowania:', err);
       alert('Błąd logowania: ' + err.message);
@@ -1626,6 +1680,8 @@ if (monopolyLoginBtn) {
 if (monopolyLogoutBtn) {
   monopolyLogoutBtn.addEventListener('click', async () => {
     try {
+      // Globalne wylogowanie z całego ekosystemu + wyczyszczenie ciasteczka sesji.
+      try { await window.MONOPOLY_SSO.logout(); } catch (e) { console.warn('[Monopoly] Błąd wylogowania SSO:', e.message); }
       await window.MONOPOLY_AUTH.signOut();
     } catch (err) {
       console.error('[Monopoly] Błąd wylogowania:', err);
