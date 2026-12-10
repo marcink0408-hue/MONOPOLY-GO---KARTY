@@ -3,11 +3,106 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Marvel Album Tracker – Monopoly GO!</title>
-<!-- MARCIN PLATFORM Design System -->
-    <link rel="stylesheet" href="vendor/design-system/css/variables.css" />
-    <link rel="stylesheet" href="vendor/design-system/css/layout.css" />
-    <link rel="stylesheet" href="vendor/design-system/css/components.css" />
+<title>Monopoly GO – Karty | MARCIN PLATFORM</title>
+<meta name="description" content="Kolekcja kart Monopoly GO, albumy, wymiany i blitze – MARCIN PLATFORM ekosystem" />
+<!-- MARCIN PLATFORM Design System (centralne źródło stylów) -->
+<link rel="stylesheet" href="vendor/design-system/css/variables.css" />
+<link rel="stylesheet" href="vendor/design-system/css/layout.css" />
+<link rel="stylesheet" href="vendor/design-system/css/components.css" />
+<!-- Firebase Auth (wspólne SSO) – konfiguracja w sekcji skryptu -->
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+  import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+
+  // Konfiguracja Firebase Auth – wartości muszą zostać ustawione w panelu administracyjnym
+  // lub w osobnym pliku config.js (nie commitować prawdziwych kluczy do repozytorium).
+  const firebaseConfig = {
+    apiKey: '__FIREBASE_API_KEY__',
+    authDomain: '__FIREBASE_AUTH_DOMAIN__',
+    projectId: '__FIREBASE_PROJECT_ID__',
+    appId: '__FIREBASE_APP_ID__',
+  };
+
+  const hasFirebaseConfig = !!(firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId);
+  let auth = null;
+
+  if (hasFirebaseConfig) {
+    const fApp = initializeApp(firebaseConfig);
+    auth = getAuth(fApp);
+  }
+
+  window.MONOPOLY_AUTH = {
+    auth,
+    hasFirebaseConfig,
+    user: null,
+    isAuthenticated: false,
+    listeners: [],
+
+    async signIn() {
+      if (!auth) throw new Error('Firebase Auth nie jest skonfigurowany.');
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const result = await signInWithPopup(auth, provider);
+      this.user = result.user;
+      this.isAuthenticated = true;
+      this.notifyListeners();
+      return result.user;
+    },
+
+    async signOut() {
+      if (!auth) throw new Error('Firebase Auth nie jest skonfigurowany.');
+      await signOut(auth);
+      this.user = null;
+      this.isAuthenticated = false;
+      this.notifyListeners();
+    },
+
+    onAuthStateChanged(callback) {
+      this.listeners.push(callback);
+      return () => { this.listeners = this.listeners.filter(l => l !== callback); };
+    },
+
+    notifyListeners() {
+      this.listeners.forEach(cb => cb(this.user));
+    },
+  };
+
+  if (auth) {
+    onAuthStateChanged(auth, (user) => {
+      window.MONOPOLY_AUTH.user = user;
+      window.MONOPOLY_AUTH.isAuthenticated = !!user;
+      window.MONOPOLY_AUTH.notifyListeners();
+      updateAuthUI();
+    });
+  }
+
+  function updateAuthUI() {
+    const loginScreen = document.getElementById('loginScreen');
+    const appContent = document.getElementById('appContent');
+    const userDisplay = document.getElementById('authUserDisplay');
+    const configError = document.getElementById('configError');
+
+    if (!hasFirebaseConfig) {
+      if (configError) configError.style.display = 'block';
+      if (loginScreen) loginScreen.style.display = 'none';
+      if (appContent) appContent.style.display = 'none';
+      return;
+    }
+
+    if (window.MONOPOLY_AUTH.isAuthenticated && window.MONOPOLY_AUTH.user) {
+      if (loginScreen) loginScreen.style.display = 'none';
+      if (appContent) appContent.style.display = 'block';
+      if (userDisplay) {
+        userDisplay.textContent = window.MONOPOLY_AUTH.user.displayName || window.MONOPOLY_AUTH.user.email || 'Użytkownik';
+        userDisplay.style.display = 'inline';
+      }
+    } else {
+      if (loginScreen) loginScreen.style.display = 'flex';
+      if (appContent) appContent.style.display = 'none';
+      if (userDisplay) userDisplay.style.display = 'none';
+    }
+  }
+</script>
     <style>
   :root{
     --red:#e62429; --dark:#0a0a0f; --gold:#f0c419; --blue:#1a3a6b;
@@ -273,7 +368,39 @@
   ::-webkit-scrollbar-thumb{background:var(--gold);border-radius:10px}
 </style>
 </head>
-<body class="ms-theme-market-status">
+<body class="ms-theme-monopoly">
+<!-- === EKRAN LOGOWANIA (SSO) === -->
+<div id="loginScreen" style="display:none; position:fixed; inset:0; background:var(--ms-bg-body); z-index:9999; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:var(--ms-spacing-xl);">
+  <div class="card" style="max-width:360px; padding:var(--ms-spacing-xl); text-align:center;">
+    <div style="font-size:3rem; margin-bottom:var(--ms-spacing-md);">🎲</div>
+    <h1 class="card-title">Monopoly GO – Karty</h1>
+    <p class="text-muted" style="margin-bottom:var(--ms-spacing-lg);">Zaloguj się przez Google, aby uzyskać dostęp do swojej kolekcji kart.</p>
+    <div id="monopolyConfigError" style="color:var(--ms-error); margin-bottom:var(--ms-spacing-md); font-size:var(--ms-font-size-sm); display:none;">
+      Brak konfiguracji Firebase. Skonfiguruj zmienne __FIREBASE_API_KEY__ itp.
+    </div>
+    <button type="button" id="monopolyLoginBtn" class="btn btn-primary btn-block" style="width:100%;">
+      Zaloguj przez Google
+    </button>
+    <p style="margin-top:var(--ms-spacing-sm); font-size:var(--ms-font-size-xs); color:var(--ms-text-muted);">
+      Tylko właściciel konta ma dostęp do tej aplikacji.
+    </p>
+  </div>
+</div>
+
+<!-- === BŁĄD KONFIGURACJI === -->
+<div id="configError" style="display:none; position:fixed; inset:0; background:var(--ms-bg-body); z-index:9999; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:var(--ms-spacing-xl);">
+  <div class="card" style="max-width:480px; padding:var(--ms-spacing-xl); text-align:center; border-color:var(--ms-error);">
+    <div style="font-size:3rem; color:var(--ms-error); margin-bottom:var(--ms-spacing-md);">⚠</div>
+    <h2 class="card-title" style="color:var(--ms-error);">Brak konfiguracji Firebase</h2>
+    <p style="margin-bottom:var(--ms-spacing-md);">Aplikacja wymaga skonfigurowania Firebase Auth (wspólne SSO MARCIN PLATFORM).</p>
+    <p style="font-size:var(--ms-font-size-xs); color:var(--ms-text-muted); margin-bottom:var(--ms-spacing-lg);">
+      Ustaw zmienne __FIREBASE_API_KEY__, __FIREBASE_AUTH_DOMAIN__, __FIREBASE_PROJECT_ID__, __FIREBASE_APP_ID__ w kodzie lub w pliku konfiguracyjnym.
+    </p>
+  </div>
+</div>
+
+<!-- === ZAWARTOŚĆ APLIKACJI (ukryta do momentu zalogowania) === -->
+<div id="appContent" style="display:none;">
 <div class="container app-shell">
 
   <header>
@@ -1480,6 +1607,82 @@ window.addEventListener('paste', (e)=>{
   if(blobs.length) autoScanFiles(blobs);
 });
 
+// === LOGOWANIE / WYLOGOWYWANIE (SSO) ===
+const monopolyLoginBtn = document.getElementById('monopolyLoginBtn');
+const monopolyLogoutBtn = document.getElementById('monopolyLogoutBtn');
+const monopolyConfigError = document.getElementById('monopolyConfigError');
+
+if (monopolyLoginBtn) {
+  monopolyLoginBtn.addEventListener('click', async () => {
+    try {
+      await window.MONOPOLY_AUTH.signIn();
+    } catch (err) {
+      console.error('[Monopoly] Błąd logowania:', err);
+      alert('Błąd logowania: ' + err.message);
+    }
+  });
+}
+
+if (monopolyLogoutBtn) {
+  monopolyLogoutBtn.addEventListener('click', async () => {
+    try {
+      await window.MONOPOLY_AUTH.signOut();
+    } catch (err) {
+      console.error('[Monopoly] Błąd wylogowania:', err);
+      alert('Błąd wylogowania: ' + err.message);
+    }
+  });
+}
+
+// Pokaż błąd konfiguracji jeśli brak Firebase
+if (!window.MONOPOLY_AUTH.hasFirebaseConfig && monopolyConfigError) {
+  monopolyConfigError.style.display = 'block';
+}
+
+// Nasłuchuj zmian stanu uwierzytelnienia
+if (window.MONOPOLY_AUTH.auth) {
+  window.MONOPOLY_AUTH.onAuthStateChanged((user) => {
+    if (user) {
+      if (monopolyLoginBtn) monopolyLoginBtn.style.display = 'none';
+      if (monopolyLogoutBtn) monopolyLogoutBtn.style.display = 'inline-flex';
+    } else {
+      if (monopolyLoginBtn) monopolyLoginBtn.style.display = 'inline-flex';
+      if (monopolyLogoutBtn) monopolyLogoutBtn.style.display = 'none';
+    }
+  });
+}
+
+// === ZABEZPIECZENIE: wymagaj uwierzytelnienia przed dostępem do danych Firebase ===
+const _originalOnValue = window.onValue; // nie nadpisujemy, tylko używamy w kodzie
+function requireAuth(operationName) {
+  if (!window.MONOPOLY_AUTH.isAuthenticated || !window.MONOPOLY_AUTH.user) {
+    throw new Error(`Wymagane zalogowanie dla operacji: ${operationName}`);
+  }
+  return window.MONOPOLY_AUTH.user;
+}
+
+// Patch funkcji cycleCard aby wymagała uwierzytelnienia
+const _cycleCard = cycleCard;
+window.cycleCard = async function(albumId, card) {
+  requireAuth('cycleCard');
+  return _cycleCard.call(this, albumId, card);
+};
+
+// Patch autoScanAndSave aby wymagała uwierzytelnienia
+const _autoScanAndSave = autoScanAndSave;
+window.autoScanAndSave = async function(file) {
+  requireAuth('autoScanAndSave');
+  return _autoScanAndSave.call(this, file);
+};
+
 </script>
+
+  <!-- Przycisk wylogowania w nagłówku -->
+  <div style="position:fixed; top:var(--ms-spacing-sm); right:var(--ms-spacing-sm); z-index:1000; display:flex; gap:var(--ms-spacing-sm); align-items:center;">
+    <span id="authUserDisplay" style="font-size:var(--ms-font-size-xs); color:var(--ms-text-muted); display:none;"></span>
+    <button type="button" id="monopolyLogoutBtn" class="btn btn-danger btn-sm" style="display:none;">Wyloguj</button>
+  </div>
+
+</div>
 </body>
 </html>
