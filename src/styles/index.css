@@ -1,0 +1,31 @@
+/* Monopoly GO – Karty – style aplikacji */
+@import '../../vendor/design-system/css/variables.css';
+@import '../../vendor/design-system/css/layout.css';
+@import '../../vendor/design-system/css/components.css';
+
+:root {
+  --mg-red: #e62429;
+  --mg-red-hover: #ff4d3d;
+  --mg-gold: #f0c419;
+  --mg-blue: #1a3a6b;
+  --mg-dark: var(--ms-bg-body);
+  --mg-panel: var(--ms-bg-card);
+  --mg-panel2: var(--ms-bg-sidebar-hover);
+  --mg-text: var(--ms-text-primary);
+  --mg-muted: var(--ms-text-muted);
+  --mg-border: var(--ms-border-color);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Inter', var(--ms-font-family);
+  background: var(--ms-bg-body);
+  color: var(--ms-text-primary);
+  min-height: 100vh;
+  padding: var(--ms-spacing-md);
+}
