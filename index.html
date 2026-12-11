@@ -43,6 +43,11 @@
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       const result = await signInWithPopup(auth, provider);
+      const OWNER_EMAIL = 'marcink0408@gmail.com';
+      if (result.user.email !== OWNER_EMAIL) {
+        await signOut(auth);
+        throw new Error('Nieuprawnione konto. Tylko właściciel może korzystać z ekosystemu.');
+      }
       this.user = result.user;
       this.isAuthenticated = true;
       this.notifyListeners();
@@ -68,7 +73,16 @@
   };
 
   if (auth) {
+    const OWNER_EMAIL = 'marcink0408@gmail.com';
     onAuthStateChanged(auth, (user) => {
+      if (user && user.email !== OWNER_EMAIL) {
+        signOut(auth).catch(() => {});
+        window.MONOPOLY_AUTH.user = null;
+        window.MONOPOLY_AUTH.isAuthenticated = false;
+        window.MONOPOLY_AUTH.notifyListeners();
+        updateAuthUI();
+        return;
+      }
       window.MONOPOLY_AUTH.user = user;
       window.MONOPOLY_AUTH.isAuthenticated = !!user;
       window.MONOPOLY_AUTH.notifyListeners();
@@ -126,8 +140,16 @@
   // Przy wejściu: jeśli istnieje aktywna sesja SSO (ustawiona w portalu), pomiń
   // ekran logowania Firebase i pokaż aplikację od razu.
   (async function bootstrapSession() {
+    const OWNER_EMAIL = 'marcink0408@gmail.com';
     const session = await window.MONOPOLY_SSO.verify().catch(() => null);
     if (session && session.user) {
+      if (session.user.email !== OWNER_EMAIL) {
+        window.MONOPOLY_AUTH.isAuthenticated = false;
+        window.MONOPOLY_AUTH.user = null;
+        window.MONOPOLY_AUTH.notifyListeners();
+        updateAuthUI();
+        return;
+      }
       const ct = await window.MONOPOLY_SSO.customToken().catch(() => null);
       if (ct?.customToken && auth) {
         try {
@@ -166,7 +188,9 @@
       return;
     }
 
-    if (window.MONOPOLY_AUTH.isAuthenticated && window.MONOPOLY_AUTH.user) {
+    const OWNER_EMAIL = 'marcink0408@gmail.com';
+    const isOwner = window.MONOPOLY_AUTH.user && window.MONOPOLY_AUTH.user.email === OWNER_EMAIL;
+    if (window.MONOPOLY_AUTH.isAuthenticated && window.MONOPOLY_AUTH.user && isOwner) {
       if (loginScreen) loginScreen.style.display = 'none';
       if (appContent) appContent.style.display = 'block';
       if (userDisplay) {
