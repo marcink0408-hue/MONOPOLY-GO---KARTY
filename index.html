@@ -51,11 +51,20 @@
       this.user = result.user;
       this.isAuthenticated = true;
       this.notifyListeners();
+      // Ustanów sesję SSO w backendzie (idToken) do globalnego wylogowania (revokeRefreshTokens).
+      try {
+        const token = await result.user.getIdToken();
+        if (token) await window.MONOPOLY_SSO.login(token);
+      } catch {}
       return result.user;
     },
 
     async signOut() {
       if (!auth) throw new Error('Firebase Auth nie jest skonfigurowany.');
+      try {
+        const token = await this.user?.getIdToken();
+        await window.MONOPOLY_SSO.logout(token);
+      } catch {}
       await signOut(auth);
       this.user = null;
       this.isAuthenticated = false;
@@ -91,89 +100,57 @@
   }
 
   // ── Klient sesji SSO MARCIN PLATFORM (centralne logowanie) ──
-  // Adres backendu sesji musi zostać ustawiony ręcznie (docs/MANUAL_CONFIGURATION.md).
+  // Architektura bez third-party cookies:
+  //  - Wszystkie aplikacje ekosystemu korzystają z JEDNEGO centralnego projektu Firebase
+  //    (`marcin-dom`) do uwierzytelniania. Firebase Auth przechowuje sesję w IndexedDB
+  //    na tym samym originie (`marcink0408-hue.github.io`), więc sesja jest automatycznie
+  //    współdzielona między wszystkimi aplikacjami — bez ciasteczek cross-origin.
+  //  - Backend SSO (@marcin-platform/sso-backend) służy wyłącznie do globalnego wylogowania:
+  //    wywołuje `revokeRefreshTokens(uid)` we wszystkich skonfigurowanych projektach Firebase.
+  //  - Komunikacja z backendem odbywa się przez nagłówek `Authorization: Bearer <idToken>`.
+  //
+  // Zmienna środowiskowa: VITE_SSO_BACKEND_URL (ustawiana w GitHub Secrets / .env).
   window.MONOPOLY_SSO = {
-    backendUrl: '', // np. https://sso.marcin-platform.example
-    async request(path, opts = {}) {
+    backendUrl: '', // np. https://sso-backend.render.com
+
+    async request(path, idToken, opts = {}) {
       if (!this.backendUrl) throw new Error('Backend SSO nie jest skonfigurowany.');
+      const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+      if (idToken) headers['Authorization'] = 'Bearer ' + idToken;
       const res = await fetch(this.backendUrl + path, {
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        credentials: 'omit',
+        headers,
         ...opts,
       });
       return res;
     },
-    async verify() {
-      try {
-        const res = await this.request('/api/session/verify', { method: 'GET' });
-        if (!res.ok) return null;
-        return await res.json();
-      } catch (e) {
-        return null;
-      }
-    },
+
+    /** Ustanawia sesję SSO w backendzie na podstawie Firebase ID tokena (po zalogowaniu przez Google). */
     async login(idToken) {
-      const res = await this.request('/api/session/login', {
-        method: 'POST',
-        body: JSON.stringify({ idToken }),
-      });
-      if (!res.ok) throw new Error('Nie można ustanowić sesji SSO.');
-      return await res.json();
+      try {
+        await this.request('/api/session/login', idToken, {
+          method: 'POST',
+          body: JSON.stringify({ idToken }),
+        });
+      } catch (e) { /* ignore */ }
     },
-    // Wystawia Firebase Custom Token dla projektu monopoly-go-c374f na podstawie
-    // centralnej sesji SSO. Aplikacja wywołuje signInWithCustomToken(token), aby
-    // utworzyć lokalną sesję Auth i uzyskać dostęp do własnej bazy RTDB.
-    async customToken() {
-      const res = await this.request('/api/session/custom-token', {
-        method: 'POST',
-        body: JSON.stringify({ projectId: '__FIREBASE_PROJECT_ID__' }),
-      });
-      if (!res.ok) return null;
-      return await res.json();
-    },
-    async logout() {
-      try { await this.request('/api/session/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
-      try { await this.request('/api/session/global-logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+
+    /** Wylogowuje globalnie (wszystkie aplikacje) – wywołuje backend global-logout z Bearer idToken. */
+    async logout(idToken) {
+      try {
+        if (idToken) await this.request('/api/session/global-logout', idToken, { method: 'POST' });
+      } catch (e) { /* ignore */ }
+      try {
+        if (idToken) await this.request('/api/session/logout', idToken, { method: 'POST' });
+      } catch (e) { /* ignore */ }
     },
   };
 
-  // Przy wejściu: jeśli istnieje aktywna sesja SSO (ustawiona w portalu), pomiń
-  // ekran logowania Firebase i pokaż aplikację od razu.
-  (async function bootstrapSession() {
-    const OWNER_EMAIL = 'marcink0408@gmail.com';
-    const session = await window.MONOPOLY_SSO.verify().catch(() => null);
-    if (session && session.user) {
-      if (session.user.email !== OWNER_EMAIL) {
-        window.MONOPOLY_AUTH.isAuthenticated = false;
-        window.MONOPOLY_AUTH.user = null;
-        window.MONOPOLY_AUTH.notifyListeners();
-        updateAuthUI();
-        return;
-      }
-      const ct = await window.MONOPOLY_SSO.customToken().catch(() => null);
-      if (ct?.customToken && auth) {
-        try {
-          const userCred = await signInWithCustomToken(auth, ct.customToken);
-          window.MONOPOLY_AUTH.user = userCred.user;
-          window.MONOPOLY_AUTH.isAuthenticated = true;
-          window.MONOPOLY_AUTH.notifyListeners();
-          updateAuthUI();
-          return;
-        } catch (e) {
-          console.warn('[Monopoly] signInWithCustomToken nieudany:', e.message);
-        }
-      }
-      // Fallback: sesja SSO bez lokalnego tokena Firebase (dostęp do RTDB ograniczony).
-      window.MONOPOLY_AUTH.isAuthenticated = true;
-      window.MONOPOLY_AUTH.user = {
-        uid: session.user.uid,
-        email: session.user.email,
-        displayName: session.user.displayName,
-      };
-      window.MONOPOLY_AUTH.notifyListeners();
-      updateAuthUI();
-    }
-  })();
+  // SSO działa automatycznie przez Firebase Auth IndexedDB (ten sam origin,
+  // ten sam projekt Firebase `marcin-dom`). Przy wejściu do każdej aplikacji
+  // onAuthStateChanged przywraca sesję – nie ma potrzeby wywoływania backendu
+  // ani ciasteczek cross-origin. Backend SSO jest używany wyłącznie do
+  // globalnego wylogowania (revokeRefreshTokens we wszystkich projektach).
 
   function updateAuthUI() {
     const loginScreen = document.getElementById('loginScreen');
