@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from './hooks/useAuth';
+import { useOCR } from './hooks/useOCR';
 import { LoginScreen } from './components/LoginScreen';
 import { AccountBar } from './components/AccountBar';
 import { StatusIndicator } from './components/StatusIndicator';
