@@ -15,6 +15,7 @@ export interface AuthState {
 
 class AuthService {
   private listeners: Array<(user: User | null) => void> = [];
+  private dbListeners: Array<(authenticated: boolean) => void> = [];
   private dbAuthenticated = false;
 
   get state(): AuthState {
@@ -77,16 +78,19 @@ class AuthService {
           console.log('[Monopoly] dbAuth.currentUser:', firebaseService.dbAuthInstance?.currentUser ? 'tak' : 'nie');
         } catch (e) {
           this.dbAuthenticated = false;
+          this.notifyDbListeners();
           console.error('[Monopoly] Błąd uwierzytelnienia bazy danych:', (e as Error).message);
           throw e;
         }
       }
     } catch (e) {
       this.dbAuthenticated = false;
+      this.notifyDbListeners();
       console.error('[Monopoly] Błąd podczas inicjalizacji SSO i bazy danych:', (e as Error).message);
       throw e;
     }
 
+    this.notifyDbListeners();
     this.notifyListeners();
     return user;
   }
@@ -101,6 +105,7 @@ class AuthService {
     } catch { /* ignore */ }
 
     this.dbAuthenticated = false;
+    this.notifyDbListeners();
     await firebaseService.signOut();
     this.notifyListeners();
   }
@@ -121,15 +126,19 @@ class AuthService {
     this.listeners.forEach((cb) => cb(user));
   }
 
+  notifyDbListeners() {
+    this.dbListeners.forEach((cb) => cb(this.isDbAuthenticated));
+  }
+
   onDbAuthStateChanged(callback: (authenticated: boolean) => void): () => void {
-    this.listeners.push(callback as (user: User | null) => void);
+    this.dbListeners.push(callback);
     // Powiadom od razu o aktualnym stanie
     callback(this.isDbAuthenticated);
     const unsubscribe = firebaseService.onAuthStateChanged(() => {
       callback(this.isDbAuthenticated);
     });
     return () => {
-      this.listeners = this.listeners.filter((l) => l !== (callback as (user: User | null) => void));
+      this.dbListeners = this.dbListeners.filter((l) => l !== callback);
       unsubscribe();
     };
   }

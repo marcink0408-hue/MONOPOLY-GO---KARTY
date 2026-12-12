@@ -92,7 +92,7 @@ export function App() {
       unsubscribe();
       clearTimeout(timeout);
     };
-  }, [isAuthenticated, dbAuthenticated, online, entries.length, entriesError]);
+  }, [isAuthenticated, dbAuthenticated]);
 
   const stats = useMemo(() => {
     return ACCOUNT_NAMES.map((name, i) => {
