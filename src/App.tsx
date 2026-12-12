@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+﻿import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useOCR } from './hooks/useOCR';
 import { LoginScreen } from './components/LoginScreen';
@@ -27,7 +27,7 @@ export function App() {
   const [currentAccount, setCurrentAccount] = useState<string>('acc_0');
   const [status, setStatus] = useState<{ state: 'loading' | 'online' | 'offline' | 'error'; text: string }>({
     state: 'loading',
-    text: 'Łączenie z chmurą...',
+    text: 'ĹÄ…czenie z chmurÄ…...',
   });
   const [activeTab, setActiveTab] = useState<'album' | 'missing' | 'blitz'>('album');
   const [modalSet, setModalSet] = useState<any>(null);
@@ -65,28 +65,36 @@ export function App() {
       return;
     }
 
+    // Flaga Ĺ›ledzÄ…ca, czy pierwsza poprawna odpowiedĹş z RTDB zostaĹ‚a juĹĽ odebrana.
+    // UniemoĹĽliwia faĹ‚szywy timeout, gdy dane przyszĹ‚y, ale timer zamknÄ…Ĺ‚ siÄ™ ze starymi wartoĹ›ciami stanu.
+    const firstResponseRef = useRef(false);
+
     setEntriesLoading(true);
     setEntriesError(null);
 
-    console.log('[Monopoly] Rozpoczynam subskrypcję RTDB:', DB_PATH);
+    console.log('[Monopoly] Rozpoczynam subskrypcjÄ™ RTDB:', DB_PATH);
     const unsubscribe = subscribeToCollection(DB_PATH, (vals: any[]) => {
-      console.log('[Monopoly] Otrzymano dane z RTDB:', vals.length, 'rekordów');
+      if (!firstResponseRef.current) { firstResponseRef.current = true; }
+      console.log('[Monopoly] Otrzymano dane z RTDB:', vals.length, 'rekordĂłw');
       setEntries(vals);
       setEntriesLoading(false);
       setEntriesError(null);
       setOnline(true);
-      setStatus({ state: 'online', text: 'Połączono z chmurą · dane na żywo' });
+      setStatus({ state: 'online', text: 'PoĹ‚Ä…czono z chmurÄ… Â· dane na ĹĽywo' });
     }, (diag: RtdbDiagnostic) => {
+      if (firstResponseRef.current) {
+        return;
+      }
       setEntriesLoading(false);
       setOnline(false);
       switch (diag.kind) {
         case 'access_denied':
-          setEntriesError(`Brak uprawnień: ${diag.message}`);
-          setStatus({ state: 'error', text: 'Brak uprawnień do bazy danych' });
+          setEntriesError(`Brak uprawnieĹ„: ${diag.message}`);
+          setStatus({ state: 'error', text: 'Brak uprawnieĹ„ do bazy danych' });
           break;
         case 'network_error':
-          setEntriesError(`Błąd sieci: ${diag.message}`);
-          setStatus({ state: 'error', text: 'Błąd połączenia z bazą' });
+          setEntriesError(`BĹ‚Ä…d sieci: ${diag.message}`);
+          setStatus({ state: 'error', text: 'BĹ‚Ä…d poĹ‚Ä…czenia z bazÄ…' });
           break;
         case 'no_response':
           setEntriesError(`Brak odpowiedzi: ${diag.message}`);
@@ -94,21 +102,21 @@ export function App() {
           break;
         case 'no_data':
           setEntriesError(`Brak danych: ${diag.message}`);
-          setStatus({ state: 'error', text: 'Ścieżka danych jest pusta' });
+          setStatus({ state: 'error', text: 'ĹšcieĹĽka danych jest pusta' });
           break;
         default:
-          setEntriesError(`Błąd bazy danych: ${diag.message}`);
-          setStatus({ state: 'error', text: 'Błąd odczytu bazy danych' });
+          setEntriesError(`BĹ‚Ä…d bazy danych: ${diag.message}`);
+          setStatus({ state: 'error', text: 'BĹ‚Ä…d odczytu bazy danych' });
       }
-      console.error(`[Monopoly] Błąd RTDB (${diag.kind}):`, diag.code, diag.details);
+      console.error(`[Monopoly] BĹ‚Ä…d RTDB (${diag.kind}):`, diag.code, diag.details);
     });
 
-    // Timeout traktuje brak odpowiedzi jako problem sieciowy/serwera, nie jako brak uprawnień.
-    // Komunikat o uprawnieniach pojawia się wyłącznie z callbacku błędu RTDB (kind: access_denied).
+    // Timeout traktuje brak odpowiedzi jako problem sieciowy/serwera, nie jako brak uprawnieĹ„.
+    // Komunikat o uprawnieniach pojawia siÄ™ wyĹ‚Ä…cznie z callbacku bĹ‚Ä™du RTDB (kind: access_denied).
     const timeout = setTimeout(() => {
-      if (!online && entries.length === 0 && !entriesError) {
-        console.warn('[Monopoly] Brak odpowiedzi z RTDB po upływie czasu oczekiwania');
-        setEntriesError('Brak odpowiedzi z bazy w wyznaczonym czasie – sprawdź połączenie internetowe i dostępność Realtime Database');
+      if (!firstResponseRef.current && !entriesError) {
+        console.warn('[Monopoly] Brak odpowiedzi z RTDB po upĹ‚ywie czasu oczekiwania');
+        setEntriesError('Brak odpowiedzi z bazy w wyznaczonym czasie â€“ sprawdĹş poĹ‚Ä…czenie internetowe i dostÄ™pnoĹ›Ä‡ Realtime Database');
         setStatus({ state: 'error', text: 'Brak odpowiedzi z bazy' });
       }
     }, 5000);
@@ -116,6 +124,7 @@ export function App() {
     return () => {
       unsubscribe();
       clearTimeout(timeout);
+      firstResponseRef.current = false;
     };
   }, [isAuthenticated, dbAuthenticated]);
 
@@ -144,7 +153,7 @@ export function App() {
       return;
     }
     if (!online) {
-      alert('Brak połączenia z chmurą');
+      alert('Brak poĹ‚Ä…czenia z chmurÄ…');
       return;
     }
     try {
@@ -176,7 +185,7 @@ export function App() {
         );
       }
     } catch (err: any) {
-      alert('Błąd: ' + err.message);
+      alert('BĹ‚Ä…d: ' + err.message);
     }
   }, [currentAccount, entries, isAuthenticated, online, firebaseService]);
 
@@ -198,12 +207,12 @@ export function App() {
             padding: 'var(--ms-spacing-xl)',
           }}
         >
-          <div style={{ fontSize: '3rem', color: 'var(--ms-error)', marginBottom: 'var(--ms-spacing-md)' }}>⚠</div>
+          <div style={{ fontSize: '3rem', color: 'var(--ms-error)', marginBottom: 'var(--ms-spacing-md)' }}>âš </div>
           <h2 className="card-title" style={{ color: 'var(--ms-error)' }}>
             Brak konfiguracji Firebase
           </h2>
           <p style={{ marginBottom: 'var(--ms-spacing-md)' }}>
-            Aplikacja wymaga skonfigurowania Firebase Auth (wspólne SSO MARCIN PLATFORM).
+            Aplikacja wymaga skonfigurowania Firebase Auth (wspĂłlne SSO MARCIN PLATFORM).
           </p>
           <p style={{ fontSize: 'var(--ms-font-size-xs)', color: 'var(--ms-text-muted)', marginBottom: 'var(--ms-spacing-lg)' }}>
             Ustaw zmienne __FIREBASE_API_KEY__, __FIREBASE_AUTH_DOMAIN__, __FIREBASE_PROJECT_ID__, __FIREBASE_APP_ID__.
@@ -234,7 +243,7 @@ export function App() {
                 display: 'inline',
               }}
             >
-              {user?.displayName || user?.email || 'Użytkownik'}
+              {user?.displayName || user?.email || 'UĹĽytkownik'}
             </span>
             <button
               type="button"
@@ -247,8 +256,8 @@ export function App() {
           </div>
           <div className="container">
             <header>
-              <h1>🎲 MARVEL ALBUM TRACKER</h1>
-              <p>Monopoly GO! · Śledź braki · Wymieniaj się · Blitze</p>
+              <h1>đźŽ˛ MARVEL ALBUM TRACKER</h1>
+              <p>Monopoly GO! Â· ĹšledĹş braki Â· Wymieniaj siÄ™ Â· Blitze</p>
               <StatusIndicator state={status.state} text={status.text} />
             {entriesError && (
               <div
@@ -261,7 +270,7 @@ export function App() {
                   fontSize: 'var(--ms-font-size-sm)',
                 }}
               >
-                ⚠ {entriesError}
+                âš  {entriesError}
               </div>
             )}
             </header>
@@ -278,19 +287,19 @@ export function App() {
                 className={`tab-btn ${activeTab === 'album' ? 'active' : ''}`}
                 onClick={() => setActiveTab('album')}
               >
-                📚 Album
+                đź“š Album
               </button>
               <button
                 className={`tab-btn ${activeTab === 'missing' ? 'active' : ''}`}
                 onClick={() => setActiveTab('missing')}
               >
-                🔄 Wymiany
+                đź”„ Wymiany
               </button>
               <button
                 className={`tab-btn ${activeTab === 'blitz' ? 'active' : ''}`}
                 onClick={() => setActiveTab('blitz')}
               >
-                ⭐ Złote Blitze
+                â­ ZĹ‚ote Blitze
               </button>
             </div>
             <div id="ocrActionBar" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '-8px 0 18px' }}>
@@ -301,7 +310,7 @@ export function App() {
                 style={{ borderColor: 'var(--mg-gold)', color: 'var(--mg-gold)' }}
                 onClick={() => document.getElementById('ocrFileInput')?.click()}
               >
-                📸 Skanuj zrzut ekranu
+                đź“¸ Skanuj zrzut ekranu
               </button>
               <input
                 type="file"
