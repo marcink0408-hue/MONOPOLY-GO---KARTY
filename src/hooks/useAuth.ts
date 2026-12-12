@@ -5,6 +5,7 @@ export function useAuth() {
   const [state, setState] = useState({
     user: authService.getCurrentUser(),
     isAuthenticated: authService.isOwner(authService.getCurrentUser()),
+    dbAuthenticated: authService.isDbAuthenticated,
     hasFirebaseConfig: authService.state.hasFirebaseConfig,
   });
 
@@ -13,6 +14,7 @@ export function useAuth() {
       setState({
         user,
         isAuthenticated: authService.isOwner(user),
+        dbAuthenticated: authService.isDbAuthenticated,
         hasFirebaseConfig: authService.state.hasFirebaseConfig,
       });
     });

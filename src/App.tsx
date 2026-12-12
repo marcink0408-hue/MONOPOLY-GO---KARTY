@@ -19,7 +19,7 @@ import { calculateChance } from './utils/stats';
 import './styles/index.css';
 
 export function App() {
-  const { user, isAuthenticated, hasFirebaseConfig, signIn, signOut } = useAuth();
+  const { user, isAuthenticated, dbAuthenticated, hasFirebaseConfig, signIn, signOut } = useAuth();
   const [online, setOnline] = useState(false);
   const [entries, setEntries] = useState<any[]>([]);
   const [currentAccount, setCurrentAccount] = useState<string>('acc_0');
@@ -43,21 +43,35 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    console.log('[Monopoly] useEffect DB:', {
+      isAuthenticated,
+      dbAuthenticated,
+      hasDatabase: !!firebaseService.database,
+      dbAuthCurrentUser: firebaseService.dbAuthInstance?.currentUser ? 'tak' : 'nie',
+    });
+
     if (!firebaseService.database) {
       setStatus({ state: 'offline', text: 'Baza danych nie jest skonfigurowana' });
       return;
     }
     if (!isAuthenticated) {
-      setStatus({ state: 'loading', text: 'Oczekiwanie na uwierzytelnienie...' });
+      setStatus({ state: 'loading', text: 'Oczekiwanie na logowanie...' });
       return;
     }
+    if (!dbAuthenticated) {
+      setStatus({ state: 'loading', text: 'Uwierzytelnianie bazy danych...' });
+      return;
+    }
+
+    console.log('[Monopoly] Rozpoczynam subskrypcję RTDB:', DB_PATH);
     const unsubscribe = subscribeToCollection(DB_PATH, (vals: any[]) => {
+      console.log('[Monopoly] Otrzymano dane z RTDB:', vals.length, 'rekordów');
       setEntries(vals);
       setOnline(true);
       setStatus({ state: 'online', text: 'Połączono z chmurą · dane na żywo' });
     });
     return unsubscribe;
-  }, [isAuthenticated]);
+  }, [isAuthenticated, dbAuthenticated]);
 
   const stats = useMemo(() => {
     return ACCOUNT_NAMES.map((name, i) => {

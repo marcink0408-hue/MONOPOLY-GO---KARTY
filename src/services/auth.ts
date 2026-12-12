@@ -14,11 +14,13 @@ export interface AuthState {
 
 class AuthService {
   private listeners: Array<(user: User | null) => void> = [];
+  private dbAuthenticated = false;
 
   get state(): AuthState {
     return {
       user: firebaseService.auth?.currentUser ?? null,
       isAuthenticated: this.isAuthenticated,
+      dbAuthenticated: this.dbAuthenticated,
       hasFirebaseConfig: firebaseService.hasConfig,
     };
   }
@@ -26,6 +28,10 @@ class AuthService {
   private get isAuthenticated(): boolean {
     const user = firebaseService.auth?.currentUser;
     return !!user && user.email === OWNER_EMAIL && user.emailVerified === true;
+  }
+
+  get isDbAuthenticated(): boolean {
+    return this.dbAuthenticated;
   }
 
   async signIn(): Promise<User> {
@@ -46,26 +52,41 @@ class AuthService {
       );
     }
 
-    // Ustanów sesję SSO w backendzie
+    // Ustanów sesję SSO w backendzie i uwierzytelnij projekt monopoly-go-c374f
     try {
       const idToken = await user.getIdToken();
       if (idToken) {
-        // window.MONOPOLY_SSO będzie dostępne przez globalne okno
+        console.log('[Monopoly] ID token pobrany, rozpoczynam uwierzytelnienie bazy danych...');
+
         if ((window as any).MONOPOLY_SSO?.login) {
-          await (window as any).MONOPOLY_SSO.login(idToken);
+          try {
+            await (window as any).MONOPOLY_SSO.login(idToken);
+            console.log('[Monopoly] Sesja SSO ustanowiona w backendzie');
+          } catch (e) {
+            console.warn('[Monopoly] Błąd sesji SSO:', (e as Error).message);
+          }
+        } else {
+          console.warn('[Monopoly] window.MONOPOLY_SSO.login nie jest dostępne');
         }
-        // Uwierzytelnienie w projekcie monopoly-go-c374f
+
+        const backendUrl = (window as any).MONOPOLY_SSO?.backendUrl || '';
+        console.log('[Monopoly] Backend URL:', backendUrl ? 'ustawiony' : 'BRAKUJE');
+
         try {
-          await firebaseService.authenticateDbProject(
-            idToken,
-            (window as any).MONOPOLY_SSO?.backendUrl || ''
-          );
+          await firebaseService.authenticateDbProject(idToken, backendUrl);
+          this.dbAuthenticated = true;
+          console.log('[Monopoly] Uwierzytelnienie bazy danych (monopoly-go-c374f) zakończone sukcesem');
+          console.log('[Monopoly] dbAuth.currentUser:', firebaseService.dbAuthInstance?.currentUser ? 'tak' : 'nie');
         } catch (e) {
-          console.warn('[Monopoly] Uwierzytelnienie bazy danych:', (e as Error).message);
+          this.dbAuthenticated = false;
+          console.error('[Monopoly] Błąd uwierzytelnienia bazy danych:', (e as Error).message);
+          throw e;
         }
       }
-    } catch {
-      // Ignoruj błędy SSO - nie blokują logowania
+    } catch (e) {
+      this.dbAuthenticated = false;
+      console.error('[Monopoly] Błąd podczas inicjalizacji SSO i bazy danych:', (e as Error).message);
+      throw e;
     }
 
     this.notifyListeners();
@@ -81,6 +102,7 @@ class AuthService {
       }
     } catch { /* ignore */ }
 
+    this.dbAuthenticated = false;
     await firebaseService.signOut();
     this.notifyListeners();
   }
