@@ -1,4 +1,5 @@
 ﻿import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useOCR } from './hooks/useOCR';
 import { LoginScreen } from './components/LoginScreen';
@@ -30,6 +31,8 @@ export function App() {
     text: 'ĹÄ…czenie z chmurÄ…...',
   });
   const [activeTab, setActiveTab] = useState<'album' | 'missing' | 'blitz'>('album');
+  const firstResponseRef = useRef(false);
+  const subscriptionIdRef = useRef(0);
   const [modalSet, setModalSet] = useState<any>(null);
   const [ocrResult, setOcrResult] = useState<any>(null);
 
@@ -65,23 +68,36 @@ export function App() {
       return;
     }
 
-    // Flaga Ĺ›ledzÄ…ca, czy pierwsza poprawna odpowiedĹş z RTDB zostaĹ‚a juĹĽ odebrana.
-    // UniemoĹĽliwia faĹ‚szywy timeout, gdy dane przyszĹ‚y, ale timer zamknÄ…Ĺ‚ siÄ™ ze starymi wartoĹ›ciami stanu.
-    const firstResponseRef = useRef(false);
+    // Unikalny identyfikator tej instancji subskrypcji – chroni przed wyścigiem
+    // między starym a nowym useEffect (np. StrictMode lub ponowne uruchomienie efektu).
+    const mySubscriptionId = ++subscriptionIdRef.current;
 
     setEntriesLoading(true);
     setEntriesError(null);
 
-    console.log('[Monopoly] Rozpoczynam subskrypcjÄ™ RTDB:', DB_PATH);
+    console.log('[Monopoly] RTDB subskrypcja #' + mySubscriptionId + ': rozpoczynam subskrypcję:', DB_PATH);
     const unsubscribe = subscribeToCollection(DB_PATH, (vals: any[]) => {
-      if (!firstResponseRef.current) { firstResponseRef.current = true; }
-      console.log('[Monopoly] Otrzymano dane z RTDB:', vals.length, 'rekordĂłw');
+      // Jeśli to nie jest aktywna instancja subskrypcji, zignoruj dane.
+      if (mySubscriptionId !== subscriptionIdRef.current) {
+        return;
+      }
+      if (!firstResponseRef.current) {
+        firstResponseRef.current = true;
+        console.log('[Monopoly] RTDB subskrypcja #' + mySubscriptionId + ': pierwsza odpowiedź otrzymana (' + vals.length + ' rekordów)');
+      } else {
+        console.log('[Monopoly] RTDB subskrypcja #' + mySubscriptionId + ': kolejna aktualizacja (' + vals.length + ' rekordów)');
+      }
       setEntries(vals);
       setEntriesLoading(false);
       setEntriesError(null);
       setOnline(true);
-      setStatus({ state: 'online', text: 'PoĹ‚Ä…czono z chmurÄ… Â· dane na ĹĽywo' });
+      setStatus({ state: 'online', text: 'PołÄ…czono z chmurÄ… · dane na żywo' });
     }, (diag: RtdbDiagnostic) => {
+      // Jeśli to nie jest aktywna instancja subskrypcji, zignoruj błąd.
+      if (mySubscriptionId !== subscriptionIdRef.current) {
+        return;
+      }
+      // Jeśli dane już przyszły, ignoruj późniejsze błędy (w tym timeout).
       if (firstResponseRef.current) {
         return;
       }
@@ -89,42 +105,47 @@ export function App() {
       setOnline(false);
       switch (diag.kind) {
         case 'access_denied':
-          setEntriesError(`Brak uprawnieĹ„: ${diag.message}`);
-          setStatus({ state: 'error', text: 'Brak uprawnieĹ„ do bazy danych' });
+          setEntriesError('Brak uprawnień: ' + diag.message);
+          setStatus({ state: 'error', text: 'Brak uprawnień do bazy danych' });
           break;
         case 'network_error':
-          setEntriesError(`BĹ‚Ä…d sieci: ${diag.message}`);
-          setStatus({ state: 'error', text: 'BĹ‚Ä…d poĹ‚Ä…czenia z bazÄ…' });
+          setEntriesError('Błąd sieci: ' + diag.message);
+          setStatus({ state: 'error', text: 'Błąd połączenia z bazą' });
           break;
         case 'no_response':
-          setEntriesError(`Brak odpowiedzi: ${diag.message}`);
+          setEntriesError('Brak odpowiedzi: ' + diag.message);
           setStatus({ state: 'error', text: 'Brak odpowiedzi z bazy' });
           break;
         case 'no_data':
-          setEntriesError(`Brak danych: ${diag.message}`);
-          setStatus({ state: 'error', text: 'ĹšcieĹĽka danych jest pusta' });
+          setEntriesError('Brak danych: ' + diag.message);
+          setStatus({ state: 'error', text: 'Ścieżka danych jest pusta' });
           break;
         default:
-          setEntriesError(`BĹ‚Ä…d bazy danych: ${diag.message}`);
-          setStatus({ state: 'error', text: 'BĹ‚Ä…d odczytu bazy danych' });
+          setEntriesError('Błąd bazy danych: ' + diag.message);
+          setStatus({ state: 'error', text: 'Błąd odczytu bazy danych' });
       }
-      console.error(`[Monopoly] BĹ‚Ä…d RTDB (${diag.kind}):`, diag.code, diag.details);
+      console.error('[Monopoly] Błąd RTDB (' + diag.kind + '):', diag.code, diag.details);
     });
 
-    // Timeout traktuje brak odpowiedzi jako problem sieciowy/serwera, nie jako brak uprawnieĹ„.
-    // Komunikat o uprawnieniach pojawia siÄ™ wyĹ‚Ä…cznie z callbacku bĹ‚Ä™du RTDB (kind: access_denied).
+    // Timeout wykrywa brak odpowiedzi tylko gdy nie otrzymano jeszcze żadnych danych.
     const timeout = setTimeout(() => {
+      // Jeśli ta instancja subskrypcji nie jest już aktywna, przerwij.
+      if (mySubscriptionId !== subscriptionIdRef.current) {
+        return;
+      }
       if (!firstResponseRef.current && !entriesError) {
-        console.warn('[Monopoly] Brak odpowiedzi z RTDB po upĹ‚ywie czasu oczekiwania');
-        setEntriesError('Brak odpowiedzi z bazy w wyznaczonym czasie â€“ sprawdĹş poĹ‚Ä…czenie internetowe i dostÄ™pnoĹ›Ä‡ Realtime Database');
+        console.warn('[Monopoly] RTDB subskrypcja #' + mySubscriptionId + ': brak odpowiedzi po upływie czasu oczekiwania');
+        setEntriesError('Brak odpowiedzi z bazy w wyznaczonym czasie – sprawdź połączenie internetowe i dostępność Realtime Database');
         setStatus({ state: 'error', text: 'Brak odpowiedzi z bazy' });
       }
     }, 5000);
 
+    console.log('[Monopoly] RTDB subskrypcja #' + mySubscriptionId + ': timeout uruchomiony (5000 ms)');
     return () => {
+      console.log('[Monopoly] RTDB subskrypcja #' + mySubscriptionId + ': cleanup (anulowanie subskrypcji i timera)');
       unsubscribe();
       clearTimeout(timeout);
-      firstResponseRef.current = false;
+      // Nie resetujemy firstResponseRef tutaj – należy do komponentu.
     };
   }, [isAuthenticated, dbAuthenticated]);
 
