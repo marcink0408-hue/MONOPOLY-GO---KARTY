@@ -1,4 +1,4 @@
-import { getOnce, DB_PATH, rtdbRef, rtdbPush, rtdbUpdate, rtdbRemove } from '../../services/database';
+import { getOnce, DB_PATH, rtdbRef, push as rtdbPush, update as rtdbUpdate, remove as rtdbRemove } from '../../services/database';
 import { ALL_SETS, getSet } from '../../data/sets';
 import { getGridWorker, readFileAsDataUrl, loadImageFromDataUrl } from './worker';
 import { getGridCells3x3 } from './geometry';
