@@ -1,7 +1,8 @@
-/* Monopoly GO – Karty – style aplikacji */
 @import '../../vendor/design-system/css/variables.css';
 @import '../../vendor/design-system/css/layout.css';
 @import '../../vendor/design-system/css/components.css';
+
+/* Monopoly GO – Karty – style aplikacji */
 
 :root {
   --mg-red: #e62429;

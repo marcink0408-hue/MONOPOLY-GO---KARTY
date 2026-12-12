@@ -1,6 +1,6 @@
 import { getOnce } from '../../services/database';
-import { cardId, APP_NAME } from './constants';
-import { cardTypeLabel, cardRarityLabel } from './helpers';
+import { APP_NAME } from './constants';
+import { cardId, cardTypeLabel, cardRarityLabel } from './helpers';
 
 export async function fetchAIContext(query: string, limit: number) {
   const maxLimit = Math.min(limit || 10, 50);
