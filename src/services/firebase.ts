@@ -65,9 +65,25 @@ class FirebaseService {
   async authenticateDbProject(idToken: string, backendUrl: string): Promise<void> {
     if (!backendUrl) return;
 
+    let csrfToken: string | null = null;
+    try {
+      const cres = await fetch(`${backendUrl}/api/session/csrf-token`, {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (cres.ok) {
+        const cdata = await cres.json();
+        csrfToken = (cdata as { csrfToken?: string }).csrfToken || null;
+      }
+    } catch { /* ignore */ }
+
     const res = await fetch(`${backendUrl}/api/session/custom-token`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+      },
       body: JSON.stringify({ idToken, projectId: 'monopoly-go-c374f' }),
     });
 
