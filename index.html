@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" href="favicon.ico" />
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <title>Marvel Album Tracker – Monopoly GO!</title>
 <style>
   :root{
@@ -351,12 +351,10 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, push, remove, onValue }
+import { getDatabase, ref, push, remove, onValue, update }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import { getAuth, signInAnonymously }
-  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
-/* ===== FIREBASE ===== */
+/* ===== FIREBASE REACTIVE DATABASE (BEZ UWIERZYTELNIANIA) ===== */
 const firebaseConfig = {
   apiKey: "AIzaSyBEtK6o8FZp77jirfXeHM-pnVtsMATr3-g",
   authDomain: "monopoly-go-c374f.firebaseapp.com",
@@ -368,8 +366,8 @@ const firebaseConfig = {
 };
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
-const auth = getAuth(app);
 const DB_PATH = 'marvel_album';
+let dbReady = false;
 
 /* ===== KONTA ===== */
 const ACCOUNT_NAMES = [
@@ -518,8 +516,6 @@ let entries = [];       // z Firebase: {id, account, albumId, card, owned, dup, 
 let currentAccount = 'acc_0';
 let selectedBlitzCards = new Set();
 let dataLoaded = false;
-let online = false;
-
 // wczytaj blitz z localStorage (max 2)
 try{
   const saved = JSON.parse(localStorage.getItem('marvel_blitz_selected')||'[]');
@@ -548,10 +544,9 @@ function toast(msg, error=false){
   toastTimer = setTimeout(()=>el.classList.remove('show'), 2500);
 }
 
-/* ===== FIREBASE NASŁUCHIWANIE ===== */
-signInAnonymously(auth).then(() => {
-  const listenRef = ref(db, DB_PATH);
-  onValue(listenRef, snap=>{
+/* ===== FIREBASE NASŁUCHIWANIE (BEZ LOGOWANIA) ===== */
+const listenRef = ref(db, DB_PATH);
+onValue(listenRef, snap=>{
   entries = [];
   const val = snap.val();
   if(val){
@@ -561,17 +556,13 @@ signInAnonymously(auth).then(() => {
     });
   }
   dataLoaded = true;
-  online = true;
-  setStatus('online', 'Połączono z chmurą · dane na żywo');
+  dbReady = true;
+  setStatus('online', 'Połączono z bazą · dane na żywo');
   renderAll();
 }, err=>{
   console.error(err);
-  online = false;
-  setStatus('offline', 'Błąd: ' + err.message);
-  });
-}).catch((err) => {
-  console.error('Błąd logowania anonimowego:', err);
-  setStatus('offline', 'Błąd uwierzytelnienia: ' + err.message);
+  dbReady = false;
+  setStatus('offline', 'Baza niedostępna: ' + err.message);
 });
 
 /* ===== POMOCNICZE DANYCH ===== */
@@ -586,21 +577,19 @@ function getStatus(account, albumId, card){
 
 /* ===== AKCJE ===== */
 async function cycleCard(albumId, card){
-  if(!online){toast('Brak połączenia z chmurą',true);return;}
+  if(!dbReady){toast('Baza niedostępna',true);return;}
   const st = getStatus(currentAccount, albumId, card);
   try{
     if(!st.owned){
       // brak → mam
       if(st.entryId){
-        const {update, ref:r} = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-        await update(r(db, DB_PATH+'/'+st.entryId), {owned:true, dup:0});
+        await update(ref(db, DB_PATH+'/'+st.entryId), {owned:true, dup:0});
       }else{
         await push(ref(db, DB_PATH), {account:currentAccount, albumId, card, owned:true, dup:0, date:new Date().toISOString()});
       }
     }else if(st.dup===0){
       // mam → dup+1
-      const {update, ref:r} = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-      await update(r(db, DB_PATH+'/'+st.entryId), {dup:1});
+      await update(ref(db, DB_PATH+'/'+st.entryId), {dup:1});
     }else{
       // dup → brak (reset)
       await remove(ref(db, DB_PATH+'/'+st.entryId));
@@ -1339,7 +1328,7 @@ let scanPrefix = '';
 
 async function autoScanAndSave(file){
   if(!file) return {ok:false, reason:'brak pliku'};
-  if(!online){toast('Brak połączenia z chmurą', true);return {ok:false, reason:'offline'};}
+  if(!dbReady){toast('Baza niedostępna', true);return {ok:false, reason:'offline'};}
 
   try{
     const worker = await getGridWorker();
