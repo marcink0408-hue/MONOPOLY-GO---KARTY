@@ -47,13 +47,17 @@ export function App() {
       setStatus({ state: 'offline', text: 'Baza danych nie jest skonfigurowana' });
       return;
     }
+    if (!isAuthenticated) {
+      setStatus({ state: 'loading', text: 'Oczekiwanie na uwierzytelnienie...' });
+      return;
+    }
     const unsubscribe = subscribeToCollection(DB_PATH, (vals: any[]) => {
       setEntries(vals);
       setOnline(true);
       setStatus({ state: 'online', text: 'Połączono z chmurą · dane na żywo' });
     });
     return unsubscribe;
-  }, []);
+  }, [isAuthenticated]);
 
   const stats = useMemo(() => {
     return ACCOUNT_NAMES.map((name, i) => {
