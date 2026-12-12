@@ -11,6 +11,15 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
+const dbConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_DB_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_DB_AUTH_DOMAIN,
+  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
+  projectId: import.meta.env.VITE_FIREBASE_DB_PROJECT_ID,
+  appId: import.meta.env.VITE_FIREBASE_DB_APP_ID,
+};
+
+// Domyślna aplikacja Firebase (marcin-dom) – centralne Authentication (Google SSO).
 if (
   firebaseConfig.apiKey &&
   firebaseConfig.authDomain &&
@@ -18,10 +27,18 @@ if (
   firebaseConfig.appId
 ) {
   firebaseService.init(firebaseConfig);
-  firebaseService.initDatabase(
-    firebaseService.appInstance!,
-    import.meta.env.VITE_FIREBASE_DATABASE_URL
-  );
+}
+
+// Osobna instancja Firebase (monopoly-go-c374f) – Realtime Database.
+// Uwierzytelnienie w tej instancji następuje przez Custom Token po zalogowaniu w marcin-dom.
+if (
+  dbConfig.apiKey &&
+  dbConfig.authDomain &&
+  dbConfig.databaseURL &&
+  dbConfig.projectId &&
+  dbConfig.appId
+) {
+  firebaseService.initDatabase(dbConfig);
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

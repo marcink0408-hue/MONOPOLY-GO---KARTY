@@ -26,6 +26,14 @@ export interface FirebaseConfig {
   appId: string;
 }
 
+export interface FirebaseDbConfig {
+  apiKey: string;
+  authDomain: string;
+  databaseURL?: string;
+  projectId: string;
+  appId: string;
+}
+
 class FirebaseService {
   private app: FirebaseApp | null = null;
   private authInstance: Auth | null = null;
@@ -34,7 +42,9 @@ class FirebaseService {
   private dbAuth: Auth | null = null;
 
   hasConfig = false;
+  hasDbConfig = false;
 
+  // Inicjalizuje domyślną aplikację Firebase (projekt marcin-dom) do Authentication.
   init(config: FirebaseConfig) {
     if (!config.apiKey || !config.authDomain || !config.projectId || !config.appId) {
       this.hasConfig = false;
@@ -49,6 +59,28 @@ class FirebaseService {
     this.authInstance = getAuth(this.app);
   }
 
+  // Inicjalizuje osobną instancję Firebase (projekt monopoly-go-c374f) do Realtime Database.
+  initDatabase(dbConfig: FirebaseDbConfig) {
+    if (
+      !dbConfig.apiKey ||
+      !dbConfig.authDomain ||
+      !dbConfig.databaseURL ||
+      !dbConfig.projectId ||
+      !dbConfig.appId
+    ) {
+      this.hasDbConfig = false;
+      return;
+    }
+
+    this.hasDbConfig = true;
+
+    const existing = getApps().find((a) => a.name === 'monopoly-db');
+    this.dbApp = existing || initializeApp(dbConfig, 'monopoly-db');
+    this.dbInstance = getDatabase(this.dbApp, dbConfig.databaseURL);
+    this.dbAuth = getAuth(this.dbApp);
+    return this.dbInstance;
+  }
+
   get appInstance(): FirebaseApp | null {
     return this.app;
   }
@@ -61,9 +93,14 @@ class FirebaseService {
     return this.dbInstance;
   }
 
-  // Uwierzytelnienie w drugim projekcie Firebase (monopoly-go-c374f)
+  get hasDatabaseConfig(): boolean {
+    return this.hasDbConfig;
+  }
+
+  // Uwierzytelnienie w drugim projekcie Firebase (monopoly-go-c374f) przez Custom Token.
   async authenticateDbProject(idToken: string, backendUrl: string): Promise<void> {
     if (!backendUrl) return;
+    if (!this.dbAuth) throw new Error('Baza danych nie jest zainicjalizowana.');
 
     let csrfToken: string | null = null;
     try {
@@ -91,19 +128,6 @@ class FirebaseService {
     const data = await res.json();
     if (!data || !data.customToken) throw new Error('Brak custom tokena w odpowiedzi');
 
-    const firebaseConfig = this.app?.options;
-    if (!firebaseConfig) throw new Error('Firebase config nie jest zainicjalizowany');
-
-    const dbConfig = {
-      apiKey: firebaseConfig.apiKey as string,
-      authDomain: firebaseConfig.authDomain as string,
-      databaseURL: '', // uzupełnić ręcznie
-      projectId: 'monopoly-go-c374f',
-      appId: firebaseConfig.appId as string,
-    };
-
-    this.dbApp = initializeApp(dbConfig, 'monopoly-db');
-    this.dbAuth = getAuth(this.dbApp);
     await signInWithCustomToken(this.dbAuth, data.customToken);
   }
 
@@ -129,20 +153,13 @@ class FirebaseService {
     }
     this.dbApp = null;
     this.dbAuth = null;
+    this.dbInstance = null;
+    this.hasDbConfig = false;
   }
 
   onAuthStateChanged(callback: (user: User | null) => void) {
     if (!this.authInstance) return () => {};
     return onAuthStateChanged(this.authInstance, callback);
-  }
-
-  initDatabase(app: FirebaseApp, databaseURL?: string) {
-    if (databaseURL && !databaseURL.includes('__')) {
-      this.dbInstance = getDatabase(app, databaseURL);
-    } else if (this.app) {
-      this.dbInstance = getDatabase(this.app);
-    }
-    return this.dbInstance;
   }
 
   // Re-eksport funkcji RTDB dla wygody
