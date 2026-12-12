@@ -13,7 +13,7 @@ import { Toast } from './components/Toast';
 import { ACCOUNT_NAMES } from './data/accounts';
 import { initPortalBridge } from './integration/portal-bridge';
 import { firebaseService } from './services/firebase';
-import { DB_PATH, subscribeToCollection } from './services/database';
+import { DB_PATH, subscribeToCollection, type RtdbDiagnostic } from './services/database';
 import { SetCardModal } from './components/SetCardModal';
 import { calculateChance } from './utils/stats';
 import './styles/index.css';
@@ -76,15 +76,40 @@ export function App() {
       setEntriesError(null);
       setOnline(true);
       setStatus({ state: 'online', text: 'Połączono z chmurą · dane na żywo' });
+    }, (diag: RtdbDiagnostic) => {
+      setEntriesLoading(false);
+      setOnline(false);
+      switch (diag.kind) {
+        case 'access_denied':
+          setEntriesError(`Brak uprawnień: ${diag.message}`);
+          setStatus({ state: 'error', text: 'Brak uprawnień do bazy danych' });
+          break;
+        case 'network_error':
+          setEntriesError(`Błąd sieci: ${diag.message}`);
+          setStatus({ state: 'error', text: 'Błąd połączenia z bazą' });
+          break;
+        case 'no_response':
+          setEntriesError(`Brak odpowiedzi: ${diag.message}`);
+          setStatus({ state: 'error', text: 'Brak odpowiedzi z bazy' });
+          break;
+        case 'no_data':
+          setEntriesError(`Brak danych: ${diag.message}`);
+          setStatus({ state: 'error', text: 'Ścieżka danych jest pusta' });
+          break;
+        default:
+          setEntriesError(`Błąd bazy danych: ${diag.message}`);
+          setStatus({ state: 'error', text: 'Błąd odczytu bazy danych' });
+      }
+      console.error(`[Monopoly] Błąd RTDB (${diag.kind}):`, diag.code, diag.details);
     });
 
-    // onValue w Firebase nie ma dedykowanego callbacku błędu, ale jeśli baza nie jest dostępna,
-    // snapshot.val() zwróci null – wykrywamy to po krótkim czasie bez danych.
+    // Timeout traktuje brak odpowiedzi jako problem sieciowy/serwera, nie jako brak uprawnień.
+    // Komunikat o uprawnieniach pojawia się wyłącznie z callbacku błędu RTDB (kind: access_denied).
     const timeout = setTimeout(() => {
       if (!online && entries.length === 0 && !entriesError) {
-        console.warn('[Monopoly] Brak danych z RTDB po upływie czasu oczekiwania – sprawdź uprawnienia Firebase RTDB');
-        setEntriesError('Brak danych z bazy – sprawdź uprawnienia Realtime Database dla projektu monopoly-go-c374f');
-        setStatus({ state: 'error', text: 'Brak danych z bazy – sprawdź uprawnienia' });
+        console.warn('[Monopoly] Brak odpowiedzi z RTDB po upływie czasu oczekiwania');
+        setEntriesError('Brak odpowiedzi z bazy w wyznaczonym czasie – sprawdź połączenie internetowe i dostępność Realtime Database');
+        setStatus({ state: 'error', text: 'Brak odpowiedzi z bazy' });
       }
     }, 5000);
 
