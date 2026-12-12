@@ -2,8 +2,7 @@
 <html lang="pl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Marvel Album Tracker – Monopoly GO!</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">\r\n<link rel="icon" href="favicon.ico" />\r\n<title>Marvel Album Tracker – Monopoly GO!</title>
 <style>
   :root{
     --red:#e62429; --dark:#0a0a0f; --gold:#f0c419; --blue:#1a3a6b;
@@ -583,15 +582,13 @@ async function cycleCard(albumId, card){
     if(!st.owned){
       // brak → mam
       if(st.entryId){
-        const {update, ref:r} = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-        await update(r(db, DB_PATH+'/'+st.entryId), {owned:true, dup:0});
+        await update(ref(db, DB_PATH+'/'+st.entryId), {owned:true, dup:0});
       }else{
         await push(ref(db, DB_PATH), {account:currentAccount, albumId, card, owned:true, dup:0, date:new Date().toISOString()});
       }
     }else if(st.dup===0){
       // mam → dup+1
-      const {update, ref:r} = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js");
-      await update(r(db, DB_PATH+'/'+st.entryId), {dup:1});
+      await update(ref(db, DB_PATH+'/'+st.entryId), {dup:1});
     }else{
       // dup → brak (reset)
       await remove(ref(db, DB_PATH+'/'+st.entryId));
