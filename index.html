@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="favicon.ico" />
 <title>Marvel Album Tracker – Monopoly GO!</title>
 <style>
   :root{
@@ -352,6 +353,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getDatabase, ref, push, remove, onValue }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getAuth, signInAnonymously }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 /* ===== FIREBASE ===== */
 const firebaseConfig = {
@@ -365,6 +368,7 @@ const firebaseConfig = {
 };
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
+const auth = getAuth(app);
 const DB_PATH = 'marvel_album';
 
 /* ===== KONTA ===== */
@@ -545,8 +549,9 @@ function toast(msg, error=false){
 }
 
 /* ===== FIREBASE NASŁUCHIWANIE ===== */
-const listenRef = ref(db, DB_PATH);
-onValue(listenRef, snap=>{
+signInAnonymously(auth).then(() => {
+  const listenRef = ref(db, DB_PATH);
+  onValue(listenRef, snap=>{
   entries = [];
   const val = snap.val();
   if(val){
@@ -563,6 +568,10 @@ onValue(listenRef, snap=>{
   console.error(err);
   online = false;
   setStatus('offline', 'Błąd: ' + err.message);
+  });
+}).catch((err) => {
+  console.error('Błąd logowania anonimowego:', err);
+  setStatus('offline', 'Błąd uwierzytelnienia: ' + err.message);
 });
 
 /* ===== POMOCNICZE DANYCH ===== */
