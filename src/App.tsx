@@ -22,8 +22,10 @@ export function App() {
   const { user, isAuthenticated, dbAuthenticated, hasFirebaseConfig, signIn, signOut } = useAuth();
   const [online, setOnline] = useState(false);
   const [entries, setEntries] = useState<any[]>([]);
+  const [entriesLoading, setEntriesLoading] = useState(false);
+  const [entriesError, setEntriesError] = useState<string | null>(null);
   const [currentAccount, setCurrentAccount] = useState<string>('acc_0');
-  const [status, setStatus] = useState<{ state: 'loading' | 'online' | 'offline'; text: string }>({
+  const [status, setStatus] = useState<{ state: 'loading' | 'online' | 'offline' | 'error'; text: string }>({
     state: 'loading',
     text: 'Łączenie z chmurą...',
   });
@@ -63,15 +65,34 @@ export function App() {
       return;
     }
 
+    setEntriesLoading(true);
+    setEntriesError(null);
+
     console.log('[Monopoly] Rozpoczynam subskrypcję RTDB:', DB_PATH);
     const unsubscribe = subscribeToCollection(DB_PATH, (vals: any[]) => {
       console.log('[Monopoly] Otrzymano dane z RTDB:', vals.length, 'rekordów');
       setEntries(vals);
+      setEntriesLoading(false);
+      setEntriesError(null);
       setOnline(true);
       setStatus({ state: 'online', text: 'Połączono z chmurą · dane na żywo' });
     });
-    return unsubscribe;
-  }, [isAuthenticated, dbAuthenticated]);
+
+    // onValue w Firebase nie ma dedykowanego callbacku błędu, ale jeśli baza nie jest dostępna,
+    // snapshot.val() zwróci null – wykrywamy to po krótkim czasie bez danych.
+    const timeout = setTimeout(() => {
+      if (!online && entries.length === 0 && !entriesError) {
+        console.warn('[Monopoly] Brak danych z RTDB po upływie czasu oczekiwania – sprawdź uprawnienia Firebase RTDB');
+        setEntriesError('Brak danych z bazy – sprawdź uprawnienia Realtime Database dla projektu monopoly-go-c374f');
+        setStatus({ state: 'error', text: 'Brak danych z bazy – sprawdź uprawnienia' });
+      }
+    }, 5000);
+
+    return () => {
+      unsubscribe();
+      clearTimeout(timeout);
+    };
+  }, [isAuthenticated, dbAuthenticated, online, entries.length, entriesError]);
 
   const stats = useMemo(() => {
     return ACCOUNT_NAMES.map((name, i) => {
@@ -204,6 +225,20 @@ export function App() {
               <h1>🎲 MARVEL ALBUM TRACKER</h1>
               <p>Monopoly GO! · Śledź braki · Wymieniaj się · Blitze</p>
               <StatusIndicator state={status.state} text={status.text} />
+            {entriesError && (
+              <div
+                style={{
+                  padding: 'var(--ms-spacing-md)',
+                  background: 'var(--ms-error-bg, #ffe6e6)',
+                  color: 'var(--ms-error, #c00)',
+                  borderRadius: 'var(--ms-radius)',
+                  marginBottom: 'var(--ms-spacing-md)',
+                  fontSize: 'var(--ms-font-size-sm)',
+                }}
+              >
+                ⚠ {entriesError}
+              </div>
+            )}
             </header>
             <AccountBar
               currentAccount={currentAccount}

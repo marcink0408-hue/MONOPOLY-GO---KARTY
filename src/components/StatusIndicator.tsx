@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface StatusIndicatorProps {
-  state: 'loading' | 'online' | 'offline';
+  state: 'loading' | 'online' | 'offline' | 'error';
   text: string;
 }
 

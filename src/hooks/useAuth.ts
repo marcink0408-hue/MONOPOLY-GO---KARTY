@@ -11,14 +11,26 @@ export function useAuth() {
 
   useEffect(() => {
     const unsubscribe = authService.onAuthStateChanged((user) => {
-      setState({
+      setState((prev) => ({
+        ...prev,
         user,
         isAuthenticated: authService.isOwner(user),
         dbAuthenticated: authService.isDbAuthenticated,
         hasFirebaseConfig: authService.state.hasFirebaseConfig,
-      });
+      }));
     });
-    return unsubscribe;
+
+    const unsubscribeDb = authService.onDbAuthStateChanged((authenticated) => {
+      setState((prev) => ({
+        ...prev,
+        dbAuthenticated: authenticated,
+      }));
+    });
+
+    return () => {
+      unsubscribe();
+      unsubscribeDb();
+    };
   }, []);
 
   const signIn = useCallback(async () => {

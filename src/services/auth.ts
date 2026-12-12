@@ -121,6 +121,19 @@ class AuthService {
     this.listeners.forEach((cb) => cb(user));
   }
 
+  onDbAuthStateChanged(callback: (authenticated: boolean) => void): () => void {
+    this.listeners.push(callback as (user: User | null) => void);
+    // Powiadom od razu o aktualnym stanie
+    callback(this.isDbAuthenticated);
+    const unsubscribe = firebaseService.onAuthStateChanged(() => {
+      callback(this.isDbAuthenticated);
+    });
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== (callback as (user: User | null) => void));
+      unsubscribe();
+    };
+  }
+
   getCurrentUser(): User | null {
     return firebaseService.auth?.currentUser ?? null;
   }
