@@ -73,9 +73,27 @@ class AuthService {
 
         try {
           await firebaseService.authenticateDbProject(idToken, backendUrl);
+
+          // Odśwież ID token w projekcie RTDB, aby custom claim `owner`
+          // wystawiony przez backend był aktualny w dbAuth.currentUser.
+          const dbUser = firebaseService.dbAuthInstance?.currentUser;
+          if (!dbUser) {
+            throw new Error('Brak zalogowanego użytkownika w projekcie Realtime Database.');
+          }
+          const freshIdToken = await dbUser.getIdToken(true);
+          const claims = freshIdToken ? this.decodeJwtPayload(freshIdToken) : null;
+          if (claims?.owner !== true) {
+            // Backend nie przyznał uprawnienia właściciela – nie pozwalaj na dostęp do bazy.
+            try { await firebaseService.signOut(); } catch { /* ignore */ }
+            this.dbAuthenticated = false;
+            this.notifyDbListeners();
+            throw new Error('Brak uprawnień właściciela (owner) w projekcie Realtime Database monopoly-go-c374f.');
+          }
+
           this.dbAuthenticated = true;
           console.log('[Monopoly] Uwierzytelnienie bazy danych (monopoly-go-c374f) zakończone sukcesem');
           console.log('[Monopoly] dbAuth.currentUser:', firebaseService.dbAuthInstance?.currentUser ? 'tak' : 'nie');
+          console.log('[Monopoly] db owner claim:', claims?.owner === true);
         } catch (e) {
           this.dbAuthenticated = false;
           this.notifyDbListeners();
@@ -149,6 +167,44 @@ class AuthService {
 
   isOwner(user: User | null): boolean {
     return !!user && user.email === OWNER_EMAIL && user.emailVerified === true;
+  }
+
+  // Referencja do instancji Auth w projekcie Realtime Database (monopoly-go-c374f).
+  get dbAuth(): Auth | null {
+    return firebaseService.dbAuthInstance;
+  }
+
+  // Dekoduje payload ID tokena wyłącznie do celów diagnostycznych / odczytu claimów.
+  // Nie weryfikuje podpisu i nie loguje pełnego tokena.
+  private decodeJwtPayload(token: string): any {
+    try {
+      const base64 = token.split('.')[1];
+      if (!base64) return null;
+      const base64Url = base64.replace(/-/g, '+').replace(/_/g, '/');
+      const json = decodeURIComponent(
+        atob(base64Url)
+          .split('')
+          .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+          .join('')
+      );
+      return JSON.parse(json);
+    } catch {
+      return null;
+    }
+  }
+
+  // Zwraca true tylko gdy ID token w projekcie RTDB zawiera custom claim owner === true.
+  // Wymaga świeżego ID tokena (getIdToken(true)), aby custom claim z custom tokena był aktualny.
+  async getDbOwner(): Promise<boolean> {
+    const dbUser = this.dbAuth?.currentUser;
+    if (!dbUser) return false;
+    try {
+      const token = await dbUser.getIdToken(true);
+      const claims = token ? this.decodeJwtPayload(token) : null;
+      return claims?.owner === true;
+    } catch {
+      return false;
+    }
   }
 }
 

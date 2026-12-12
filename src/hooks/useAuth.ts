@@ -6,8 +6,20 @@ export function useAuth() {
     user: authService.getCurrentUser(),
     isAuthenticated: authService.isOwner(authService.getCurrentUser()),
     dbAuthenticated: authService.isDbAuthenticated,
+    isDbOwner: false,
+    dbOwnerLoading: false,
     hasFirebaseConfig: authService.state.hasFirebaseConfig,
   });
+
+  const checkDbOwner = useCallback(async () => {
+    setState((prev) => ({ ...prev, dbOwnerLoading: true }));
+    try {
+      const isOwner = await authService.getDbOwner();
+      setState((prev) => ({ ...prev, isDbOwner: isOwner, dbOwnerLoading: false }));
+    } catch {
+      setState((prev) => ({ ...prev, isDbOwner: false, dbOwnerLoading: false }));
+    }
+  }, []);
 
   useEffect(() => {
     const unsubscribe = authService.onAuthStateChanged((user) => {
@@ -20,18 +32,20 @@ export function useAuth() {
       }));
     });
 
-    const unsubscribeDb = authService.onDbAuthStateChanged((authenticated) => {
-      setState((prev) => ({
-        ...prev,
-        dbAuthenticated: authenticated,
-      }));
+    const unsubscribeDb = authService.onDbAuthStateChanged(async (authenticated) => {
+      setState((prev) => ({ ...prev, dbAuthenticated: authenticated }));
+      if (authenticated) {
+        await checkDbOwner();
+      } else {
+        setState((prev) => ({ ...prev, isDbOwner: false, dbOwnerLoading: false }));
+      }
     });
 
     return () => {
       unsubscribe();
       unsubscribeDb();
     };
-  }, []);
+  }, [checkDbOwner]);
 
   const signIn = useCallback(async () => {
     return authService.signIn();
@@ -45,5 +59,6 @@ export function useAuth() {
     ...state,
     signIn,
     signOut,
+    checkDbOwner,
   };
 }

@@ -1,8 +1,12 @@
 {
   "rules": {
     "marvel_album": {
-      ".read": "auth != null && auth.token.email === 'marcink0408@gmail.com' && auth.token.email_verified === true",
-      ".write": "auth != null && auth.token.email === 'marcink0408@gmail.com' && auth.token.email_verified === true"
+      ".read": "auth != null && auth.token.owner === true",
+      ".write": "auth != null && auth.token.owner === true"
+    },
+    "kalkulator_emerytalny_warianty": {
+      ".read": "auth != null && auth.token.owner === true",
+      ".write": "auth != null && auth.token.owner === true"
     }
   }
 }
