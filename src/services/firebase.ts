@@ -76,8 +76,17 @@ class FirebaseService {
 
     const existing = getApps().find((a) => a.name === 'monopoly-db');
     this.dbApp = existing || initializeApp(dbConfig, 'monopoly-db');
-    this.dbInstance = getDatabase(this.dbApp, dbConfig.databaseURL);
-    this.dbAuth = getAuth(this.dbApp);
+
+    // Realtime Database jest inicjalizowana raz – na aplikacji Firebase 'monopoly-db'.
+    // getDatabase wywoływane jest tylko z aplikacją, bez drugiego argumentu databaseURL,
+    // aby uniknąć konfliktu „Database initialized multiple times”.
+    if (!this.dbInstance) {
+      this.dbInstance = getDatabase(this.dbApp);
+    }
+
+    if (!this.dbAuth) {
+      this.dbAuth = getAuth(this.dbApp);
+    }
     return this.dbInstance;
   }
 
@@ -103,12 +112,17 @@ class FirebaseService {
 
     // Jeśli referencja do instancji bazy została wyczyszczona (np. po wylogowaniu),
     // odzyskaj ją z istniejącej aplikacji Firebase 'monopoly-db' zarejestrowanej w getApps().
-    if (!this.dbAuth) {
+    // Nie wywołuj getDatabase ponownie – wystarczy odzyskać istniejące referencje.
+    if (!this.dbAuth || !this.dbInstance) {
       const existingDbApp = getApps().find((a) => a.name === 'monopoly-db');
       if (existingDbApp) {
         this.dbApp = existingDbApp;
-        this.dbInstance = getDatabase(this.dbApp);
-        this.dbAuth = getAuth(this.dbApp);
+        if (!this.dbInstance) {
+          this.dbInstance = getDatabase(this.dbApp);
+        }
+        if (!this.dbAuth) {
+          this.dbAuth = getAuth(this.dbApp);
+        }
         this.hasDbConfig = true;
         console.log('[Monopoly] Odzyskano instancję bazy danych monopoly-go-c374f z getApps()');
       } else {
@@ -119,6 +133,7 @@ class FirebaseService {
     }
 
     if (!this.dbAuth) throw new Error('Baza danych nie jest zainicjalizowana.');
+    if (!this.dbInstance) throw new Error('Instancja Realtime Database nie jest dostępna.');
 
     let csrfToken: string | null = null;
     try {
@@ -170,10 +185,8 @@ class FirebaseService {
     if (this.dbAuth) {
       try { await signOut(this.dbAuth); } catch { /* ignore */ }
     }
-    this.dbApp = null;
-    this.dbAuth = null;
-    this.dbInstance = null;
-    this.hasDbConfig = false;
+    // Nie niszcz referencji do aplikacji Firebase 'monopoly-db' ani Realtime Database.
+    // Przy ponownym logowaniu aplikacja nadal istnieje w getApps() i wystarczy odzyskać referencje.
   }
 
   onAuthStateChanged(callback: (user: User | null) => void) {
