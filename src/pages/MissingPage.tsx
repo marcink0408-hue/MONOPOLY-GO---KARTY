@@ -35,14 +35,18 @@ export function MissingPage({ currentAccount, entries }: MissingPageProps) {
         const owners = entries
           .filter((e: any) => e.albumId === set.id && e.card === st.n && e.owned && e.dup > 0)
           .map((e: any) => ({ name: accountName(e.account), dup: e.dup }));
-        const dupHtml = owners.length > 0
-          ? owners.map((o: any) => `<span class="badge ${gold ? 'gold-dup' : 'dup'}">🔄 ${esc(o.name)} <span class="cnt">+${o.dup}</span></span>`).join(' ')
-          : `<span style="color:#555;font-size:.85rem">(brak duplikatów)</span>`;
+        const dupElements = owners.length > 0
+          ? owners.map((o: any) => (
+              <span key={o.name} className={`badge ${gold ? 'gold-dup' : 'dup'}`}>
+                🔄 {esc(o.name)} <span className="cnt">+{o.dup}</span>
+              </span>
+            ))
+          : <span style={{ color: '#555', fontSize: '0.85rem' }}>(brak duplikatów)</span>;
         return {
           name: st.n,
           albumId: set.id,
           gold,
-          dupHtml,
+          dupHtml: dupElements,
         };
       });
 
@@ -98,19 +102,21 @@ export function MissingPage({ currentAccount, entries }: MissingPageProps) {
                 <span className="set-name">📦 {esc(group.setName)} ({group.setId}/{ALL_SETS.length})</span>
                 <span className="set-stats-inline"><span className="red">❌{group.count} brakuje</span></span>
               </div>
-              <div dangerouslySetInnerHTML={{ __html: group.cards.map((c: any) => `
-                <div class="card-item">
-                  <div class="info">
-                    <span class="name">${esc(c.name)}</span>
-                    <span class="album">#${c.albumId}</span>
-                    ${c.gold ? '<span class="gold-badge">⭐</span>' : ''}
+              <div>
+                {group.cards.map((c: any) => (
+                  <div key={c.name} className="card-item">
+                    <div className="info">
+                      <span className="name">{esc(c.name)}</span>
+                      <span className="album">#{c.albumId}</span>
+                      {c.gold && <span className="gold-badge">⭐</span>}
+                    </div>
+                    <div className="duplicates">
+                      <span className="label">🔄 MA DUPLIKAT:</span>
+                      {c.dupHtml}
+                    </div>
                   </div>
-                  <div class="duplicates">
-                    <span class="label">🔄 MA DUPLIKAT:</span>
-                    ${c.dupHtml}
-                  </div>
-                </div>
-              `).join('')}></div>
+                ))}
+              </div>
             </div>
           ))
         )}
