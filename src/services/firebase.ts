@@ -99,7 +99,25 @@ class FirebaseService {
 
   // Uwierzytelnienie w drugim projekcie Firebase (monopoly-go-c374f) przez Custom Token.
   async authenticateDbProject(idToken: string, backendUrl: string): Promise<void> {
-    if (!backendUrl) return;
+    if (!backendUrl) throw new Error('Backend SSO nie jest skonfigurowany. Brak adresu URL backendu.');
+
+    // Jeśli referencja do instancji bazy została wyczyszczona (np. po wylogowaniu),
+    // odzyskaj ją z istniejącej aplikacji Firebase 'monopoly-db' zarejestrowanej w getApps().
+    if (!this.dbAuth) {
+      const existingDbApp = getApps().find((a) => a.name === 'monopoly-db');
+      if (existingDbApp) {
+        this.dbApp = existingDbApp;
+        this.dbInstance = getDatabase(this.dbApp);
+        this.dbAuth = getAuth(this.dbApp);
+        this.hasDbConfig = true;
+        console.log('[Monopoly] Odzyskano instancję bazy danych monopoly-go-c374f z getApps()');
+      } else {
+        throw new Error(
+          'Baza danych nie jest zainicjalizowana. Brak aplikacji Firebase "monopoly-db". Sprawdź, czy zmienne środowiskowe VITE_FIREBASE_DB_* są ustawione i czy initDatabase zostało wywołane.'
+        );
+      }
+    }
+
     if (!this.dbAuth) throw new Error('Baza danych nie jest zainicjalizowana.');
 
     let csrfToken: string | null = null;
