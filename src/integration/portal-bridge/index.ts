@@ -44,6 +44,4 @@ export {
   MESSAGE_TYPE_REQUEST,
   MESSAGE_TYPE_RESPONSE,
   INTEGRATION_COLLECTIONS,
-  initPortalBridge,
-  isPortalBridgeActive,
 };
