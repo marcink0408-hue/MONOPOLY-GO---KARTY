@@ -119,6 +119,7 @@ class FirebaseService {
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + idToken,
         ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
       },
       body: JSON.stringify({ idToken, projectId: 'monopoly-go-c374f' }),

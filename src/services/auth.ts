@@ -3,6 +3,7 @@ import {
   GoogleAuthProvider,
 } from 'firebase/auth';
 import { firebaseService } from './firebase';
+import { ssoService } from './sso';
 
 export const OWNER_EMAIL = 'marcink0408@gmail.com';
 
@@ -58,18 +59,15 @@ class AuthService {
       if (idToken) {
         console.log('[Monopoly] ID token pobrany, rozpoczynam uwierzytelnienie bazy danych...');
 
-        if ((window as any).MONOPOLY_SSO?.login) {
-          try {
-            await (window as any).MONOPOLY_SSO.login(idToken);
-            console.log('[Monopoly] Sesja SSO ustanowiona w backendzie');
-          } catch (e) {
-            console.warn('[Monopoly] Błąd sesji SSO:', (e as Error).message);
-          }
-        } else {
-          console.warn('[Monopoly] window.MONOPOLY_SSO.login nie jest dostępne');
+        // Ustanów sesję SSO w backendzie przez SsoService (POST /api/session/login z Authorization: Bearer)
+        try {
+          await ssoService.login(idToken);
+          console.log('[Monopoly] Sesja SSO ustanowiona w backendzie');
+        } catch (e) {
+          console.warn('[Monopoly] Błąd sesji SSO:', (e as Error).message);
         }
 
-        const backendUrl = (window as any).MONOPOLY_SSO?.backendUrl || '';
+        const backendUrl = ssoService.backendUrl;
         console.log('[Monopoly] Backend URL:', backendUrl ? 'ustawiony' : 'BRAKUJE');
 
         try {
@@ -97,8 +95,8 @@ class AuthService {
     try {
       const user = firebaseService.auth?.currentUser;
       const token = user ? await user.getIdToken() : null;
-      if (token && (window as any).MONOPOLY_SSO?.logout) {
-        try { await (window as any).MONOPOLY_SSO.logout(token); } catch { /* ignore */ }
+      if (token) {
+        try { await ssoService.logout(token); } catch { /* ignore */ }
       }
     } catch { /* ignore */ }
 
